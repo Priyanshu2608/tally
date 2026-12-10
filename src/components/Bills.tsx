@@ -31,7 +31,7 @@ export function BillsPage({ dues, found, still, onAdd, onFound, onNo, onOpen, on
       {dues.length > 0 && <><p className="figure-label">About every month</p><p className="figure">{inr(Math.round(total / 100) * 100)}</p></>}
       {found.length > 0 && (
         <>
-          <h2 className="group-title">Found in your entries</h2>
+          <h2 className="group-title">Found in your spending</h2>
           {found.map((f) => (
             <article key={f.key} className="pair found">
               <p><b>{f.name}</b><span>{inr(f.amount)}</span></p>
@@ -45,7 +45,7 @@ export function BillsPage({ dues, found, still, onAdd, onFound, onNo, onOpen, on
       {!dues.length && !found.length && (
         <div className="empty">
           <h2>No bills yet</h2>
-          <p>Add rent, recharges and subscriptions. Tally also finds repeating payments once your entries cover two months or more.</p>
+          <p>Add rent, recharges and subscriptions. Tally also finds repeating payments once you have two months or more of spending.</p>
           <button className="primary" onClick={onAdd}>Add a bill</button>
         </div>
       )}

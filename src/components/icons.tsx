@@ -29,8 +29,8 @@ export function CategoryIcon({ name, kind, size }: { name: string | null; kind: 
   const all = useCategories();
   return <Glyph icon={all.find((c) => c.kind === kind && c.name === (name ?? OTHER))?.icon ?? "dots"} size={size} />;
 }
-export function TxIcon({ tx }: { tx: Tx }) {
-  return tx.kind === "transfer" ? <ArrowsLeftRight size={20} weight="bold" aria-hidden /> : <CategoryIcon name={tx.category} kind={tx.kind} size={20} />;
+export function TxIcon({ tx, size = 20 }: { tx: Tx; size?: number }) {
+  return tx.kind === "transfer" ? <ArrowsLeftRight size={size} weight="bold" aria-hidden /> : <CategoryIcon name={tx.category} kind={tx.kind} size={size} />;
 }
 export function AccountIcon({ type, size = 20 }: { type: AccountType; size?: number }) {
   const I = ACCOUNT[type];

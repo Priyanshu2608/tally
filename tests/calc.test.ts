@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountRisk, balances, budgetStatus, byCategory, dailySpend, dayName, daysIn, findTransfers, inr, pressKey, shiftMonth, stripScale, toCsv, toPaise, today, totals } from "../src/lib/calc.ts";
+import { accountRisk, balances, budgetStatus, byCategory, dailySpend, dayName, daysIn, findTransfers, inr, pressKey, quietDays, runningSpend, shiftMonth, stripScale, toCsv, toPaise, today, totals } from "../src/lib/calc.ts";
 import type { Account, Tx } from "../src/lib/types.ts";
 
 const FIXED = ["Rent", "Bills"];
@@ -103,4 +103,11 @@ test("transfers between your own accounts are suggested, one to one and nearest 
   assert.deepEqual(ids([out("1", "2026-12-01"), into("3", "2026-12-01", { category: "Salary" })]), []);
   assert.deepEqual(ids([out("1", "2026-12-01", { note: "Not on statement" }), into("3", "2026-12-01")]), []);
   assert.deepEqual(ids([out("1", "2026-12-01"), into("3", "2026-12-01")], ["1:3"]), []);
+});
+
+test("running totals and no-spend days", () => {
+  const txs = [tx({ amount: 100, date: "2026-12-02" }), tx({ amount: 50, date: "2026-12-04" }), tx({ kind: "received", amount: 900, date: "2026-12-03" })];
+  assert.deepEqual(runningSpend(txs, "2026-12", 5), [0, 100, 100, 150, 150]);
+  assert.deepEqual(quietDays(txs, "2026-12-05"), { quiet: 2, of: 4 });
+  assert.deepEqual(quietDays([...txs, tx({ date: "2026-11-01" })], "2026-12-05"), { quiet: 3, of: 5 });
 });

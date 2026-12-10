@@ -74,7 +74,7 @@ export function findBills(txs: Tx[], bills: Bill[], dismissed: string[], now: st
   const groups = new Map<string, Tx[]>();
   for (const t of txs) {
     const note = payee(t);
-    if (t.kind !== "spent" || covered.has(t.id) || t.date > now || note === "not on statement" || note === "atm withdrawal" || note === "bank entry") continue;
+    if (t.kind !== "spent" || covered.has(t.id) || t.date > now || note === "not on statement" || note === "atm withdrawal" || note === "bank entry" || note === "from statement") continue;
     const key = note ? `note:${note}` : `category:${t.category}`;
     groups.set(key, [...(groups.get(key) ?? []), t]);
   }

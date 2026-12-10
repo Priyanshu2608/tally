@@ -89,7 +89,7 @@ export default async function notifications({ app, browser, step }) {
   step("late runs are ignored, failed ones retried, and amounts stay hidden");
 
   await p.goto(`${URL_}/?open=add`, { waitUntil: "networkidle0" });
-  await has("New entry");
+  await has("New tally");
   await a.reload();
   assert.equal(await p.$(".sheet"), null);
   await tap("Settings");

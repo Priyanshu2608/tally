@@ -28,9 +28,9 @@ export default async function stability({ app, browser, step }) {
   await tap("Back", 350);
   await add(111, "Food", { settle: 4500 });
   hold = null;
-  await has("₹111");
+  assert.equal(await a.spent(), "₹111");
   await a.reload();
-  await has("₹111");
+  assert.equal(await a.spent(), "₹111");
   p.off("request", slow);
   await p.setRequestInterception(false);
   step("a slow reply doesn't hide a newer entry");
@@ -43,6 +43,7 @@ export default async function stability({ app, browser, step }) {
   assert.equal((await app.db.query("select count(*)::int n from transactions where amount = 22200")).rows[0].n, 1);
   step("a failed save keeps what was typed, and retrying saves it once");
 
+  await tap("Ledger");
   await tap("Food", 600);
   await field("Date", "2027-03-01");
   await tap("Save", 600);
@@ -57,6 +58,7 @@ export default async function stability({ app, browser, step }) {
     r.continue(h["next-action"] ? { headers: { ...h, "next-action": "00".repeat(21) } } : {}).catch(() => {});
   };
   p.on("request", old);
+  await tap("Today");
   await add(333, "Food", { settle: 1500 });
   assert.match(await a.toast(), /Tally has been updated.*Reload/);
   p.off("request", old);
@@ -91,7 +93,7 @@ export default async function stability({ app, browser, step }) {
       const wide = await s.p.evaluate(() => { const e = document.querySelector(".screen:not([hidden])"); return e.scrollWidth - e.clientWidth; });
       assert.ok(wide <= 0, `${tab} is ${wide}px too wide at ${w}x${h}, text ${size}`);
     }
-    await s.tap("New entry");
+    await s.tap("New tally");
     const reach = await s.p.evaluate(() => { const b = document.querySelector(".sheet-body"); b.scrollTo(0, 9999); const r = document.querySelector(".payer-panel").getBoundingClientRect(); return r.bottom <= innerHeight + 1 && b.scrollWidth <= b.clientWidth; });
     await s.shot(`quick-${w}x${h}-${size}`);
     assert.ok(reach, `quick add doesn't fit ${w}x${h}, text ${size}`);

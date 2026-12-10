@@ -61,7 +61,7 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
   };
 
   return (
-    <Sheet title="New entry" onClose={onClose} action={accounts.length > 1 && <button className="text-button" onClick={onTransfer}>Transfer</button>}>
+    <Sheet title="New tally" onClose={onClose} action={accounts.length > 1 && <button className="text-button" onClick={onTransfer}>Transfer</button>}>
       <div className="quick">
         <div className="segment" role="group" aria-label="Spent or received">
           {(["spent", "received"] as const).map((k) => (
@@ -80,7 +80,7 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
           <input className="chip" aria-label="Note" placeholder="Add a note" maxLength={140} enterKeyHint="done" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
         </div>
 
-        <div className="cat-pages" role="group" aria-label="Category, saves the entry">
+        <div className="cat-pages" role="group" aria-label="Category, saves the tally">
           {pages.map((page, i) => (
             <div className="cats" key={i}>
               {page.map((c) => <button key={c.id} aria-label={c.name} onClick={(e) => choose(c.name, e)}><span className="disc"><Glyph icon={c.icon} size={25} /></span><span>{c.name === "From someone" ? "Someone" : c.name}</span></button>)}

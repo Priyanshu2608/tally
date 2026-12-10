@@ -1,5 +1,12 @@
 # Changes
 
+## 1.1.0 (11 December 2026)
+
+- Home compares this month with last month, and shows where most money went and how many days had no spending
+- The Ledger shows one line a day; tap a day to open it
+- The account filter sits beside search
+- "Entries" are now called tallies
+
 ## 1.0.1 (11 December 2026)
 
 - The install tip no longer covers "Get started" on a first visit in Safari

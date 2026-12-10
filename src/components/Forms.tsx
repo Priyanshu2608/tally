@@ -39,7 +39,7 @@ export function TxForm({ tx, isNew, accounts, onSave, onDelete, onRepeat, onClos
   };
 
   return (
-    <Sheet title={isNew ? "Transfer" : "Entry"} onClose={onClose} action={<button className="text-button strong" onClick={save}>Save</button>}>
+    <Sheet title={isNew ? "Transfer" : "Edit tally"} onClose={onClose} action={<button className="text-button strong" onClick={save}>Save</button>}>
       <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div className="segment" role="group" aria-label="Type">
           {(["spent", "received", ...(accounts.length > 1 ? ["transfer"] : [])] as Kind[]).map((k) => (
@@ -65,7 +65,7 @@ export function TxForm({ tx, isNew, accounts, onSave, onDelete, onRepeat, onClos
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {!isNew && onRepeat && <button type="button" className="wide gap-top" onClick={() => onRepeat(tx)}>Make this a repeating bill</button>}
-        {!isNew && <button type="button" className="danger" onClick={() => onDelete(tx)}>Delete entry</button>}
+        {!isNew && <button type="button" className="danger" onClick={() => onDelete(tx)}>Delete tally</button>}
         <button type="submit" hidden />
       </form>
     </Sheet>
@@ -132,10 +132,10 @@ export function AccountForm({ account, used, fresh, onSave, onDelete, onClose }:
           {type !== "card" && <label><span>Don’t go below</span><input inputMode="decimal" placeholder="No limit" value={min} onChange={(e) => setMin(e.target.value)} /></label>}
           {type !== "card" && type !== "cash" && <label className="check"><span>Overdrawn</span><input type="checkbox" checked={negative} onChange={(e) => setNegative(e.target.checked)} /></label>}
         </div>
-        <p className="form-hint">{fresh ? `Enter ${type === "card" ? "what you owe" : "it"} once. Tally updates it as you add entries.` : "The amount before your first entry here. Changing it changes the balance now."}</p>
+        <p className="form-hint">{fresh ? `Enter ${type === "card" ? "what you owe" : "it"} once. It stays up to date from there.` : "The amount before your first tally here. Changing it changes the balance now."}</p>
         {type !== "card" && min.trim() !== "" && <p className="form-hint">Tally warns you before an expense takes this account under the limit.</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        {account && sure && <p className="form-hint">{used ? `This also deletes its ${used} ${used === 1 ? "entry" : "entries"}. It can’t be undone. Your other accounts keep their balances.` : "It has no entries."}</p>}
+        {account && sure && <p className="form-hint">{used ? `This also deletes its ${used} ${used === 1 ? "tally" : "tallies"}. It can’t be undone. Your other accounts keep their balances.` : "It’s empty."}</p>}
         {account && <button type="button" className="danger" onClick={() => { if (!sure) setSure(true); else if (!busy.current) void submit(onDelete(account)); }}>{sure ? `Yes, delete ${account.name}` : "Delete account"}</button>}
         <button type="submit" hidden />
       </form>

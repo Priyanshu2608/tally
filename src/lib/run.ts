@@ -10,7 +10,7 @@ export async function run<T extends object = object>(work: () => Promise<T | voi
   } catch (e) {
     if (e instanceof LockedError) return { ok: false, locked: true, error: "Tally is locked." };
     if (e instanceof Problem) return { ok: false, error: e.message };
-    if (e instanceof z.ZodError) return { ok: false, error: "Something in that entry isn't valid." };
+    if (e instanceof z.ZodError) return { ok: false, error: "Something in that isn't valid." };
     console.error(e);
     return { ok: false, error: "Something went wrong. Please try again." };
   }

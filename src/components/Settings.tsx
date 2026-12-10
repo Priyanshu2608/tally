@@ -152,7 +152,7 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
     ),
     delete: () => (
       <Push key="delete" title="Delete profile" onBack={pop} covered={pages.at(-1) !== "delete"}>
-        <p className="form-hint">This permanently deletes your profile, {accounts.length} {accounts.length === 1 ? "account" : "accounts"} and {txs.length} {txs.length === 1 ? "entry" : "entries"}. It can’t be undone. Export your entries first if you want a copy.</p>
+        <p className="form-hint">This permanently deletes your profile, {accounts.length} {accounts.length === 1 ? "account" : "accounts"} and {txs.length} {txs.length === 1 ? "tally" : "tallies"}. It can’t be undone. Export everything first if you want a copy.</p>
         <button className="danger" onClick={() => askThen({ title: "Enter your passcode", hint: "To delete everything", run: async (c) => { const r = await deleteProfile(c); if (r.ok) router.refresh(); return r; } })}>Delete everything</button>
       </Push>
     ),
@@ -176,7 +176,7 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
         </ul>
         <ul className="group settings">
           <li className="row">Theme<div className="segment" role="group" aria-label="Theme">{["auto", "light", "dark"].map((t) => <button key={t} aria-pressed={theme === t} onClick={() => { setTheme(t); applyTheme(t); }}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div></li>
-          {txs.length > 0 && <Line label="Export all entries" onClick={exportCsv} />}
+          {txs.length > 0 && <Line label="Export everything" onClick={exportCsv} />}
         </ul>
         <ul className="group settings">
           <Line label="Sign out" danger onClick={() => push("leave")} />

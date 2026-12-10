@@ -54,7 +54,7 @@ export function CategoryForm({ category, kind, used, onSave, onDelete, onClose }
         {category && !locked && (
           sure ? (
             <>
-              <p className="form-hint">{used ? `Its ${used} ${used === 1 ? "entry moves" : "entries move"} to Other. Nothing else changes.` : "No entries use it."}</p>
+              <p className="form-hint">{used ? `Its ${used} ${used === 1 ? "tally moves" : "tallies move"} to Other. Nothing else changes.` : "Nothing uses it."}</p>
               <button type="button" className="danger" onClick={() => submit(() => onDelete(category))}>Yes, delete {category.name}</button>
             </>
           ) : <button type="button" className="danger" onClick={() => setSure(true)}>Delete category</button>

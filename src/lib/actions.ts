@@ -95,7 +95,7 @@ export async function saveTx(input: Tx): Promise<Result> {
        where transactions.user_id = $2 returning id`,
       [t.id, userId, t.kind, t.amount, t.accountId, t.toAccountId, t.category, t.note || null, t.date, t.createdAt],
     );
-    if (!rows.length) throw new Problem("Couldn't save that entry.");
+    if (!rows.length) throw new Problem("Couldn't save that tally.");
   });
 }
 
@@ -228,7 +228,7 @@ export async function joinTransfers(input: { out: string; in: string }[]): Promi
            where o.user_id = $1 and o.id = $2 and i.id = $3 and o.kind = 'spent' and i.kind = 'received' for update`,
           [userId, p.out, p.in],
         );
-        if (!rows.length) throw new Problem("Those entries have changed. Close this and try again.");
+        if (!rows.length) throw new Problem("Those have changed since. Close this and try again.");
         await q(`update transactions set kind = 'transfer', category = null, to_account_id = (select account_id from transactions where id = $3 and user_id = $1) where id = $2 and user_id = $1`, [userId, p.out, p.in]);
         await q(`update statement_lines set tx_id = $2 where tx_id = $3 and user_id = $1`, [userId, p.out, p.in]);
         await q(`delete from transactions where id = $2 and user_id = $1`, [userId, p.in]);

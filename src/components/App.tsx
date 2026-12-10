@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowsLeftRight, Bell, CaretRight, ChartBar, FilePdf, Notebook, Plus, SunHorizon, Wallet, WarningCircle, X } from "@phosphor-icons/react";
+import { ArrowsLeftRight, Bell, CaretDown, CaretRight, ChartBar, FilePdf, Notebook, Plus, SunHorizon, Wallet, WarningCircle, X } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import { findBills, nextDue, occurrence, shortfalls, stillToCome, whenDue, type Due } from "@/lib/bills";
@@ -26,7 +26,8 @@ import { Sheet } from "./Sheet";
 import { Settings } from "./Settings";
 import { StatementSheet } from "./StatementSheet";
 import { TransfersSheet } from "./TransfersSheet";
-import { TxList } from "./TxList";
+import { Glance } from "./Glance";
+import { LedgerDays, TxList } from "./TxList";
 import { useStayOpen } from "./useStayOpen";
 
 const TABS = [
@@ -199,7 +200,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     const [ok] = await Promise.all([putTx(tx, null), new Promise((r) => setTimeout(r, 380))]);
     if (!ok) return setSaving(null);
     close();
-    afterSave.current = () => say(breach ?? `${inr(e.amount)} ${e.kind === "spent" ? "spent on" : "received as"} ${e.category}`, () => void dropTx(tx, "Entry removed"));
+    afterSave.current = () => say(breach ?? `${inr(e.amount)} ${e.kind === "spent" ? "spent on" : "received as"} ${e.category}`, () => void dropTx(tx, "Tally removed"));
     setSaving({ ...show, state: "saved" });
   }
   const finishSave = () => {
@@ -261,7 +262,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     close();
   }
 
-  const deleteTx = (t: Tx) => void dropTx(t, `${inr(t.amount)} entry deleted`, () => void putTx(t, "Entry restored"));
+  const deleteTx = (t: Tx) => void dropTx(t, `${inr(t.amount)} tally deleted`, () => void putTx(t, "Tally restored"));
   const lastUsed = [...txs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).find((t) => t.kind !== "transfer")?.accountId ?? accounts[0]?.id;
   const openTx = (tx: Tx) => setOpen({ kind: "tx", tx, isNew: false });
   const newTransfer = () =>
@@ -286,7 +287,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     <div className={`app${open ? " behind" : ""}`} style={monthTint(now)}>
       <div className="stage" inert={open !== null || settings !== false || billsOpen}>
         <Screen title={showDate(now, { month: "long" })} side={<><p>{showDate(now, { weekday: "short", day: "numeric", month: "short" })}</p>{me}</>} active={tab === "today"}>
-          {welcome || <Today onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => setTab("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
+          {welcome || <Today onCategory={(category) => setOpen({ kind: "category", category, month: monthOf(now) })} onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => setTab("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
         </Screen>
         <Screen title="Ledger" side={me} active={tab === "ledger"}>
           {welcome || <Ledger txs={sorted} list={list} />}
@@ -309,7 +310,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
               </button>
             ))}
           </div>
-          <button className="add" aria-label="New entry" onClick={() => setOpen(accounts.length ? { kind: "add" } : { kind: "account", account: null })}><Plus size={27} weight="bold" aria-hidden /></button>
+          <button className="add" aria-label="New tally" onClick={() => setOpen(accounts.length ? { kind: "add" } : { kind: "account", account: null })}><Plus size={27} weight="bold" aria-hidden /></button>
         </nav>
       </div>
 
@@ -329,7 +330,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       {open?.kind === "add" && <QuickAdd accounts={accounts} balance={balance} now={now} lastAccountId={lastUsed} onSave={quickSave} onTransfer={newTransfer} onClose={close} />}
       {open?.kind === "tx" && (
         <TxForm key={open.tx.id} onRepeat={open.tx.kind === "spent" ? repeat : undefined} tx={open.tx} isNew={open.isNew} accounts={accounts} onClose={close}
-          onSave={(t) => { close(); void putTx(t, open.isNew ? "Transfer saved" : "Entry updated"); }}
+          onSave={(t) => { close(); void putTx(t, open.isNew ? "Transfer saved" : "Tally updated"); }}
           onDelete={(t) => { close(); deleteTx(t); }} />
       )}
       {open?.kind === "account" && <AccountForm account={open.account} used={txs.filter((t) => t.accountId === open.account?.id || t.toAccountId === open.account?.id).length} fresh={!txs.some((t) => t.accountId === open.account?.id || t.toAccountId === open.account?.id)} onSave={putAccount} onDelete={dropAccount} onClose={close} />}
@@ -347,7 +348,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
           <NoteCard account={opened} index={accounts.indexOf(opened)} balance={balance.get(opened.id) ?? 0} />
           {opened.type === "bank" && <button className="wide spaced" onClick={() => setOpen({ kind: "statement", into: opened.id })}><FilePdf size={20} weight="fill" aria-hidden />Upload statement</button>}
           <TxList {...list} txs={openedTxs.slice(0, 60)} />
-          {!openedTxs.length && <p className="quiet">No entries in this account yet.</p>}
+          {!openedTxs.length && <p className="quiet">Nothing in this account yet.</p>}
         </Sheet>
       )}
       {open?.kind === "category" && (
@@ -374,12 +375,12 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
 
 type ListProps = { accounts: Account[]; now: string; onOpen: (t: Tx) => void; onDelete: (t: Tx) => void };
 
-function Today({ onNotify, dues, found, toCome, onBills, onDue, onPaid, txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { onNotify: () => void; dues: Due[]; found: number; toCome: number; onBills: () => void; onDue: (d: Due) => void; onPaid: (d: Due) => void; fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
+function Today({ onCategory, onNotify, dues, found, toCome, onBills, onDue, onPaid, txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { onCategory: (c: string) => void; onNotify: () => void; dues: Due[]; found: number; toCome: number; onBills: () => void; onDue: (d: Due) => void; onPaid: (d: Due) => void; fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const { now } = list;
   const day = picked && monthOf(picked) === monthOf(now) && picked <= now ? picked : null;
   const soon = dues.filter((d) => d.days <= 7);
-  const shown = day ? txs.filter((t) => t.date === day) : txs.slice(0, 8);
+  const shown = day ? txs.filter((t) => t.date === day) : [];
   return (
     <>
       <Dial txs={txs} now={now} selected={day} onSelect={setPicked} />
@@ -387,16 +388,19 @@ function Today({ onNotify, dues, found, toCome, onBills, onDue, onPaid, txs, bal
       {!day && transfers > 0 && <button className="risk calm" onClick={onTransfers}><ArrowsLeftRight size={24} weight="bold" aria-hidden /><span><b>{transfers === 1 ? "Is this a transfer?" : `Are these ${transfers} transfers?`}</b>Money you move between your own accounts isn’t spending.</span></button>}
       {!day && <Budget toCome={toCome} fixed={fixed} txs={txs} budget={budget} now={now} onOpen={onBudget} />}
       {!day && <NotifyOffer onOpen={onNotify} />}
-      {!day && (soon.length > 0 || found > 0) && (
+      {!day && soon.length > 0 && (
         <section className="day">
           <h3><span>Bills</span><button className="text-button" onClick={onBills}>See all</button></h3>
-          {soon.length > 0 && <ul className="group">{soon.slice(0, 3).map((d) => <DueRow key={d.bill.id} due={d} onOpen={() => onDue(d)} onPaid={() => onPaid(d)} />)}</ul>}
-          {found > 0 && <button className="wide gap-top" onClick={onBills}>{found === 1 ? "1 repeating payment found" : `${found} repeating payments found`}<CaretRight size={16} weight="bold" aria-hidden /></button>}
+          <ul className="group">{soon.slice(0, 3).map((d) => <DueRow key={d.bill.id} due={d} onOpen={() => onDue(d)} onPaid={() => onPaid(d)} />)}</ul>
         </section>
       )}
-      {shown.length > 0 && <TxList {...list} txs={shown} />}
-      {!shown.length && <p className="quiet centre">{day ? "Nothing recorded this day." : "Tap + to add your first entry."}</p>}
-      {day ? <button className="link" onClick={() => setPicked(null)}>Back to the whole month</button> : txs.length > 8 && <button className="link" onClick={onAll}>See all entries</button>}
+      {day ? (
+        <>
+          {shown.length ? <TxList {...list} txs={shown} /> : <p className="quiet centre">Nothing spent or received this day.</p>}
+          <button className="link" onClick={() => setPicked(null)}>Back to the whole month</button>
+        </>
+      ) : txs.length ? <Glance txs={txs} now={now} fixed={fixed} onCategory={onCategory} onLedger={onAll} /> : <p className="quiet centre">Tap + to add your first tally.</p>}
+      {!day && found > 0 && <button className="wide gap-top" onClick={onBills}>{found === 1 ? "1 repeating payment found" : `${found} repeating payments found`}<CaretRight size={16} weight="bold" aria-hidden /></button>}
     </>
   );
 }
@@ -498,24 +502,26 @@ function Ledger({ txs, list }: { txs: Tx[]; list: ListProps }) {
   const months = [...new Set(found.map((t) => monthOf(t.date)))];
   return (
     <>
-      <input className="search" type="search" placeholder="Search" aria-label="Search by name, category or amount" value={query} onChange={(e) => setQuery(e.target.value)} />
-      {accounts.length > 1 && (
-        <div className="pills filter" role="group" aria-label="Filter by account">
-          <button aria-pressed={!account} onClick={() => setAccount(null)}>All</button>
-          {accounts.map((a) => <button key={a.id} aria-pressed={account === a.id} onClick={() => setAccount(a.id)}>{a.name}</button>)}
-        </div>
-      )}
+      <div className="finder">
+        <input className="search" type="search" placeholder="Search" aria-label="Search by name, category or amount" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {accounts.length > 1 && (
+          <label className={`scope${account ? " on" : ""}`}>
+            <span>{account ? name.get(account) : "All"}</span><CaretDown size={14} weight="bold" aria-hidden />
+            <select aria-label="Account" value={account ?? ""} onChange={(e) => setAccount(e.target.value || null)}><option value="">All accounts</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          </label>
+        )}
+      </div>
       {months.slice(0, shown).map((m) => {
         const items = found.filter((t) => monthOf(t.date) === m);
         return (
           <section key={m} style={monthTint(m)}>
             <div className="month-head"><h2>{showDate(m, { month: "long", year: m.slice(0, 4) === list.now.slice(0, 4) ? undefined : "numeric" })}</h2><span>{inr(totals(items).spent)}</span></div>
-            <TxList {...list} txs={items} />
+            <LedgerDays {...list} txs={items} openAll={q !== ""} />
           </section>
         );
       })}
       {months.length > shown && <button className="link" onClick={() => setShown(shown + 2)}>Show earlier months</button>}
-      {!found.length && <p className="quiet centre">{txs.length ? "No entries match." : "Entries you add will appear here."}</p>}
+      {!found.length && <p className="quiet centre">{txs.length ? "No matches." : "Everything you spend or receive will appear here."}</p>}
     </>
   );
 }

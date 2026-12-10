@@ -73,6 +73,21 @@ export function dailySpend(txs: Tx[], month: string): number[] {
   return days;
 }
 
+/** Spending added up day by day, for comparing one month's pace with another's. */
+export function runningSpend(txs: Tx[], month: string, upTo = 31): number[] {
+  let sum = 0;
+  return dailySpend(txs, month).slice(0, upTo).map((d) => (sum += d));
+}
+
+/** Days this month with nothing spent, counted from when the person started keeping track. */
+export function quietDays(txs: Tx[], now: string): { quiet: number; of: number } {
+  const month = monthOf(now);
+  const first = txs.reduce((d, t) => (t.date < d ? t.date : d), now);
+  const start = monthOf(first) === month ? Number(first.slice(8)) : 1;
+  const days = dailySpend(txs, month).slice(start - 1, Number(now.slice(8)));
+  return { quiet: days.filter((d) => d === 0).length, of: days.length };
+}
+
 /** One rent payment would flatten every other bar, so very tall days are cut at 4× a typical day. */
 export function stripScale(days: number[]): number {
   const used = days.filter((d) => d > 0).sort((a, b) => a - b);

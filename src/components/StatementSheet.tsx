@@ -14,7 +14,7 @@ import { Sheet } from "./Sheet";
 const day = (d: string) => showDate(d, { day: "numeric", month: "short", year: "numeric" });
 const plain = (p: number) => `${p < 0 ? "-" : ""}${Math.abs(p) % 100 ? (Math.abs(p) / 100).toFixed(2) : Math.abs(p) / 100}`;
 const signed = (t: string) => { const n = toPaise(t.replace(/^\s*[-−]/, "")); return n === null ? null : /^\s*[-−]/.test(t) ? -n : n; };
-const entries = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
+const tallies = (n: number) => `${n} ${n === 1 ? "tally" : "tallies"}`;
 type Done = { added: number; matched: number; repeated: number; extra: number };
 
 /** Choose a PDF, unlock it if needed, check the totals, add everything. `into` skips guessing the account. */
@@ -92,10 +92,10 @@ export function StatementSheet({ accounts, txs, into, onMoney, onLocked, onTrans
       <Sheet title="Statement added" onClose={onClose}>
         <div className="import-done">
           <CheckCircle size={84} weight="fill" aria-hidden />
-          <h3>{done.added ? `${entries(done.added)} added` : "Nothing new to add"}</h3>
-          {done.matched > 0 && <p>{entries(done.matched)} you’d already added {done.matched === 1 ? "was" : "were"} matched, not repeated.</p>}
-          {done.repeated > 0 && <p>{entries(done.repeated)} {done.repeated === 1 ? "was" : "were"} already here from an earlier upload.</p>}
-          {done.extra > 0 && <p className="check">{entries(done.extra)} of yours from those dates {done.extra === 1 ? "isn’t" : "aren’t"} on the statement. Check {done.extra === 1 ? "it" : "them"} in the Ledger.</p>}
+          <h3>{done.added ? `${tallies(done.added)} added` : "Nothing new to add"}</h3>
+          {done.matched > 0 && <p>{tallies(done.matched)} you’d already added {done.matched === 1 ? "was" : "were"} matched, not repeated.</p>}
+          {done.repeated > 0 && <p>{tallies(done.repeated)} {done.repeated === 1 ? "was" : "were"} already here from an earlier upload.</p>}
+          {done.extra > 0 && <p className="check">{tallies(done.extra)} of yours from those dates {done.extra === 1 ? "isn’t" : "aren’t"} on the statement. Check {done.extra === 1 ? "it" : "them"} in the Ledger.</p>}
           {onTransfers && onTransfers.count > 0 && <button className="wide" onClick={onTransfers.open}>Check {onTransfers.count} possible {onTransfers.count === 1 ? "transfer" : "transfers"}</button>}
           <p>Categories are a best guess. Change one, and Tally uses your choice for that name in later uploads.</p>
         </div>
@@ -126,9 +126,9 @@ export function StatementSheet({ accounts, txs, into, onMoney, onLocked, onTrans
           {target === "new" && <label><span>Account name</span><input maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>}
           <label><span>Balance now</span><input inputMode="decimal" value={now} onChange={(e) => setNow(e.target.value)} /></label>
         </div>
-        <p className="form-hint">{gap ? `The ${inr(Math.abs(gap))} difference since ${day(statement.to)} will be one ${gap < 0 ? "spent" : "received"} entry called “Not on statement”. Your next statement replaces it with the real ones.` : `If your balance has changed since ${day(statement.to)}, enter today’s.`}</p>
+        <p className="form-hint">{gap ? `The ${inr(Math.abs(gap))} difference since ${day(statement.to)} will be one ${gap < 0 ? "spent" : "received"} tally called “Not on statement”. Your next statement replaces it with the real ones.` : `If your balance has changed since ${day(statement.to)}, enter today’s.`}</p>
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="primary block" disabled={busy} onClick={add}>{busy ? "Adding" : `Add ${entries(statement.lines.length)}`}</button>
+        <button className="primary block" disabled={busy} onClick={add}>{busy ? "Adding" : `Add ${tallies(statement.lines.length)}`}</button>
       </Sheet>
     );
   }
@@ -151,7 +151,7 @@ export function StatementSheet({ accounts, txs, into, onMoney, onLocked, onTrans
     <Sheet title="Upload statement" onClose={onClose}>
       <div className="import-start">
         <FilePdf size={72} weight="light" aria-hidden />
-        <h3>Bring in your past entries</h3>
+        <h3>Bring in your history</h3>
         <p>Choose a bank statement PDF, with or without a password. Your phone reads it, so the file itself is never uploaded.</p>
         <p className="supported">Supported for now: <b>{SUPPORTED}</b> savings and current accounts. Credit cards and other banks aren’t yet.</p>
         {error && <p className="form-error" role="alert">{error}</p>}

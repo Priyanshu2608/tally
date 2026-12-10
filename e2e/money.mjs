@@ -23,7 +23,7 @@ export default async function money({ app, browser, step, statements }) {
   const real = statements.close - 100_000;
   await field("Balance now", String(real / 100));
   await has("₹1,000 difference");
-  await tap(`Add ${statements.count} entries`, 1800);
+  await tap(`Add ${statements.count} tallies`, 1800);
   await tap("Close");
   await has(inr(real));
   await a.account("SBI", 5000);
@@ -34,7 +34,7 @@ export default async function money({ app, browser, step, statements }) {
     await a.card("HDFC");
     await tap("Upload statement");
     await a.upload("hdfc");
-    await tap(`Add ${statements.count} entries`, 1800);
+    await tap(`Add ${statements.count} tallies`, 1800);
     await has("Nothing new to add");
     await tap("Close");
     await has(inr(real));
@@ -46,8 +46,9 @@ export default async function money({ app, browser, step, statements }) {
 
   // Undoing the removal of the stand-in entry must not leave it behind for good.
   await tap("Ledger");
+  await p.type(".search", "not on");
   await tap("Not on statement");
-  await tap("Delete entry", 900);
+  await tap("Delete tally", 900);
   await tap("Undo", 1200);
   assert.equal((await app.db.query("select gap from transactions where note = 'Not on statement'")).rows[0].gap, true);
   step("the stand-in entry survives delete and undo");
@@ -117,7 +118,7 @@ export default async function money({ app, browser, step, statements }) {
   await tap("Edit");
   await field("Don’t go below", "4000");
   await tap("Save", 900);
-  await tap("New entry");
+  await tap("New tally");
   for (const k of "99999") await tap(k, 40);
   await has("under your ₹4,000 limit");
   await tap("Close");

@@ -343,7 +343,7 @@ export function cleanNote(raw: string): string {
     if (handle && handle.length > 2) return tidy(handle);
   }
   const rest = s.replace(/^(pos|ecom|pur|purchase|by transfer|to transfer|debit card)\b[\s/-]*/i, "").replace(/\b[\dX*]{6,}\b/gi, " ").replace(/[-/]{2,}/g, " ");
-  return tidy(rest.replace(/^[\s\W]+|[\s\-/]+$/g, "")) || "Bank entry";
+  return tidy(rest.replace(/^[\s\W]+|[\s\-/]+$/g, "")) || "From statement";
 }
 
 const RULES: [string, RegExp][] = [

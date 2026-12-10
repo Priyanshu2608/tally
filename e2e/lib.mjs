@@ -142,7 +142,7 @@ export async function person(browser, { now, face = false, width = 393, height =
   };
   /** The whole quick-add flow. */
   const add = async (amount, category, { from, note, date, received, settle = 2500 } = {}) => {
-    await tap("New entry");
+    await tap("New tally");
     if (received) await tap("Received");
     for (const k of String(amount)) await tap(k === "." ? "Decimal point" : k, 40);
     if (from && !(await p.$eval(".payer-row.on", (e) => e.innerText)).startsWith(from)) {

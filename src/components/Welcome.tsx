@@ -146,7 +146,7 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
   } else if (step === "accounts") {
     body = (
       <>
-        <div className="step-text"><h1>{accounts.length ? "Anything else?" : "Where do you keep your money?"}</h1><p>{accounts.length ? "Add every bank, card, wallet and your cash." : "Upload a bank statement to start with your past entries, or add accounts by hand with today’s balance."}</p></div>
+        <div className="step-text"><h1>{accounts.length ? "Anything else?" : "Where do you keep your money?"}</h1><p>{accounts.length ? "Add every bank, card, wallet and your cash." : "Upload a bank statement to start with your past spending, or add accounts by hand with today’s balance."}</p></div>
         <div className="step-scroll">
           <ul className="stack">{accounts.map((a, i) => <li key={a.id}><button onClick={() => setForm({ account: a })}><NoteCard account={a} index={i} balance={balance.get(a.id) ?? 0} /></button></li>)}</ul>
           <button className="add-card tall" onClick={() => setUpload(true)}><FilePdf size={26} weight="fill" aria-hidden /><span><b>Upload a statement</b><small>{SUPPORTED} only, for now</small></span></button>

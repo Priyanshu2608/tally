@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { person } from "./lib.mjs";
+import { person, wait } from "./lib.mjs";
 
 /** 1 January 2027, 00:30 in India, while the server's own clock still says 31 December. */
 export const now = "2026-12-31T19:00:00Z";
@@ -14,7 +14,6 @@ export default async function newyear({ app, browser, step }) {
   await a.has("for 31 days");
   await a.add(310, "Food", { date: "2026-12-31" });
   assert.equal(await a.spent(), "₹0");
-  await a.has("Yesterday");
   await a.add(100, "Food");
   assert.equal(await a.spent(), "₹100");
   await a.tap("Insights");
@@ -23,6 +22,17 @@ export default async function newyear({ app, browser, step }) {
   await a.has("Spent in December");
   await a.tap("Ledger");
   await a.has("December 2026");
+  await a.has("Food");
+  // Days open and close with a tap; only today starts open.
+  const items = () => a.p.$$eval(".day-items .row", (x) => x.length);
+  assert.equal(await items(), 1);
+  await a.p.evaluate(() => [...document.querySelectorAll(".day-line")].at(-1).click());
+  await wait(400);
+  assert.equal(await items(), 2);
+  await a.tap("Today");
+  // December only holds the 31st, so on day 1 January is ahead by all of its ₹100.
+  await a.has("₹100 more");
+  await a.has("Most went on");
   step("the new year starts on India's midnight");
   return [a];
 }
