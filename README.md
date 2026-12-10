@@ -58,3 +58,12 @@ Money is stored as whole paise. Dates are India dates. `/?add` opens straight in
 ## Bills
 
 `src/lib/bills.ts` finds payments that repeat weekly, monthly, quarterly or yearly, and suggests them. A bill is ticked off when a payment with its name appears, or by hand. Bills still to come this month are set aside from the daily amount shown under the budget.
+
+## Notifications
+
+Web push, with no outside service. On iPhone it works only when Tally is opened from the Home Screen.
+
+- `vercel.json` runs two private functions in India time, around 9 am and 9 pm. `src/lib/notices.ts` decides what is worth sending.
+- Each cause is sent once. Amounts are left out unless the person turns them on.
+- A device is tied to its sign-in, so signing out stops its notifications.
+- The signing key is derived from `TALLY_SECRET`.

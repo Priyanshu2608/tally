@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowsLeftRight, CaretRight, ChartBar, FilePdf, Notebook, Plus, SunHorizon, Wallet, WarningCircle } from "@phosphor-icons/react";
+import { ArrowsLeftRight, Bell, CaretRight, ChartBar, FilePdf, Notebook, Plus, SunHorizon, Wallet, WarningCircle, X } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import { findBills, nextDue, occurrence, shortfalls, stillToCome, whenDue, type Due } from "@/lib/bills";
 import { notABill, orderCategories, refreshMoney, removeAccount, removeBill, removeCategory, removeTx, saveAccount, saveBill, saveBudget, saveCategory, saveTx } from "@/lib/actions";
 import { newId } from "@/lib/browser";
 import { accountRisk, balances, budgetStatus, byCategory, findTransfers, fixedNames, inr, monthOf, newestFirst, shiftMonth, showDate, today, totals } from "@/lib/calc";
+import { pushSupport } from "@/lib/push-client";
 import { monthTint } from "@/lib/notes";
 import type { Money } from "@/lib/db";
 import { OTHER, type Account, type Bill, type Category, type Result, type Tx } from "@/lib/types";
@@ -63,22 +64,22 @@ function Screen({ title, side, active, children }: { title: string; side?: React
   );
 }
 
-export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[]; startDate: string; openAdd: boolean }) {
+export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[]; startDate: string; opening: string | null }) {
   const router = useRouter();
   const [name, setName] = useState(props.name);
   const [lockAfter, setLockAfter] = useState(props.lockAfter);
-  const [settings, setSettings] = useState<false | "root" | "categories">(false);
+  const [settings, setSettings] = useState<false | "root" | "categories" | "notifications">(false);
   const [categories, setCategories] = useState(props.categories);
   const [dismissed, setDismissed] = useState(props.dismissed);
   const [bills, setBills] = useState(props.bills);
   const [notBills, setNotBills] = useState(props.notBills);
-  const [billsOpen, setBillsOpen] = useState(false);
+  const [billsOpen, setBillsOpen] = useState(props.opening === "bills");
   const [accounts, setAccounts] = useState(props.accounts);
   const [txs, setTxs] = useState(props.txs);
   const [budget, setBudget] = useState(props.budget);
   const [now, setNow] = useState(props.startDate);
   const [tab, setTab] = useState<Tab>("today");
-  const [open, setOpen] = useState<Open>(props.openAdd && props.accounts.length ? { kind: "add" } : null);
+  const [open, setOpen] = useState<Open>(props.accounts.length && props.opening === "add" ? { kind: "add" } : props.opening === "statement" ? { kind: "statement" } : null);
   const [saving, setSaving] = useState<Saving | null>(null);
   const afterSave = useRef<() => void>(undefined);
   const [toast, setToast] = useState<Toast>(null);
@@ -109,6 +110,24 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     if (!r.ok && r.locked) router.refresh();
     return r;
   }
+
+  // The address has done its job. Left in place, it would reopen the same screen after every unlock.
+  useEffect(() => { if (location.search) history.replaceState(null, "", "/"); }, []);
+
+  // A notification tapped while the app is already open.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const go = (e: MessageEvent) => {
+      const to = (e.data as { open?: string } | null)?.open;
+      if (!to) return;
+      setSettings(false);
+      setBillsOpen(to === "bills");
+      setTab("today");
+      setOpen(to === "add" ? { kind: "add" } : to === "statement" ? { kind: "statement" } : null);
+    };
+    navigator.serviceWorker.addEventListener("message", go);
+    return () => navigator.serviceWorker.removeEventListener("message", go);
+  }, []);
 
   const say = useCallback((text: string, undo?: () => void) => setToast({ id: ++toastId.current, text, undo }), []);
   useEffect(() => {
@@ -250,7 +269,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     <div className={`app${open ? " behind" : ""}`} style={monthTint(now)}>
       <div className="stage" inert={open !== null || settings !== false || billsOpen}>
         <Screen title={showDate(now, { month: "long" })} side={<><p>{showDate(now, { weekday: "short", day: "numeric", month: "short" })}</p>{me}</>} active={tab === "today"}>
-          {welcome || <Today dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => setTab("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
+          {welcome || <Today onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => setTab("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
         </Screen>
         <Screen title="Ledger" side={me} active={tab === "ledger"}>
           {welcome || <Ledger txs={sorted} list={list} />}
@@ -278,7 +297,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       </div>
 
       {settings && (
-        <Settings bills={bills.length} onBills={() => { setSettings(false); setBillsOpen(true); }} start={settings === "categories" ? "categories" : null} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} name={name} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
+        <Settings bills={bills.length} onBills={() => { setSettings(false); setBillsOpen(true); }} start={settings === "root" ? null : settings} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} name={name} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
           onName={setName} onLockAfter={setLockAfter} onAccount={(account) => setOpen({ kind: "account", account })} onBudget={() => setOpen({ kind: "budget" })} onStatement={() => setOpen({ kind: "statement" })} say={say} onClose={() => setSettings(false)} />
       )}
       {billsOpen && (
@@ -338,7 +357,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
 
 type ListProps = { accounts: Account[]; now: string; onOpen: (t: Tx) => void; onDelete: (t: Tx) => void };
 
-function Today({ dues, found, toCome, onBills, onDue, onPaid, txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { dues: Due[]; found: number; toCome: number; onBills: () => void; onDue: (d: Due) => void; onPaid: (d: Due) => void; fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
+function Today({ onNotify, dues, found, toCome, onBills, onDue, onPaid, txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { onNotify: () => void; dues: Due[]; found: number; toCome: number; onBills: () => void; onDue: (d: Due) => void; onPaid: (d: Due) => void; fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const { now } = list;
   const day = picked && monthOf(picked) === monthOf(now) && picked <= now ? picked : null;
@@ -350,6 +369,7 @@ function Today({ dues, found, toCome, onBills, onDue, onPaid, txs, balance, budg
       {!day && <Risks dues={dues} txs={txs} list={list} fixed={fixed} balance={balance} onAccount={onAccount} onInsights={onInsights} />}
       {!day && transfers > 0 && <button className="risk calm" onClick={onTransfers}><ArrowsLeftRight size={24} weight="bold" aria-hidden /><span><b>{transfers === 1 ? "Is this a transfer?" : `Are these ${transfers} transfers?`}</b>Money you move between your own accounts isn’t spending.</span></button>}
       {!day && <Budget toCome={toCome} fixed={fixed} txs={txs} budget={budget} now={now} onOpen={onBudget} />}
+      {!day && <NotifyOffer onOpen={onNotify} />}
       {!day && (soon.length > 0 || found > 0) && (
         <section className="day">
           <h3><span>Bills</span><button className="text-button" onClick={onBills}>See all</button></h3>
@@ -361,6 +381,24 @@ function Today({ dues, found, toCome, onBills, onDue, onPaid, txs, balance, budg
       {!shown.length && <p className="quiet centre">{day ? "Nothing recorded this day." : "Tap + to add your first entry."}</p>}
       {day ? <button className="link" onClick={() => setPicked(null)}>Back to the whole month</button> : txs.length > 8 && <button className="link" onClick={onAll}>See all entries</button>}
     </>
+  );
+}
+
+/** Offered once, and only where notifications can actually work. */
+function NotifyOffer({ onOpen }: { onOpen: () => void }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    let seen = true;
+    try { seen = localStorage.getItem("tally-notify") === "seen"; } catch {}
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser knows what it supports
+    if (!seen && pushSupport() === "yes" && Notification.permission === "default") setShow(true);
+  }, []);
+  const done = () => { setShow(false); try { localStorage.setItem("tally-notify", "seen"); } catch {} };
+  return show && (
+    <div className="risk calm offer">
+      <button onClick={() => { done(); onOpen(); }}><Bell size={24} weight="fill" aria-hidden /><span><b>Get a heads-up</b>Be told when a bill is due or money runs low.</span></button>
+      <button aria-label="No thanks" onClick={done}><X size={18} weight="bold" aria-hidden /></button>
+    </div>
   );
 }
 

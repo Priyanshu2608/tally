@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "functions": {
+    "src/app/api/morning/route.ts": { "experimentalTriggers": [{ "type": "schedule/v1beta" }] },
+    "src/app/api/evening/route.ts": { "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
+  },
+  "schedules": {
+    "morning": { "schedule": "0 9 * * *", "timezone": "Asia/Kolkata", "function": "api/morning" },
+    "evening": { "schedule": "0 21 * * *", "timezone": "Asia/Kolkata", "function": "api/evening" }
+  }
 }

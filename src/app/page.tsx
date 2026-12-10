@@ -7,7 +7,7 @@ import { loadMoney } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ add?: string; open?: string }> }) {
   const now = today();
   const month = monthOf(now);
   const s = await readSession();
@@ -16,5 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   if (!s || !money || s.setup !== "done") {
     return <Welcome setup={s && s.setup !== "done" ? s.setup : null} accounts={money?.accounts ?? []} txs={money?.txs ?? []} passkeys={s?.passkeys ?? 0} month={month} invite={Boolean(process.env.INVITE_CODE)} sample={process.env.TALLY_DEMO === "1" && !process.env.DATABASE_URL} />;
   }
-  return <App key={s.id} name={s.name} lockAfter={s.lockAfter} {...money} startDate={now} openAdd={(await searchParams).add !== undefined} />;
+  const { add, open } = await searchParams;
+  const opening = add !== undefined ? "add" : typeof open === "string" ? open : null;
+  return <App key={s.id} name={s.name} lockAfter={s.lockAfter} {...money} startDate={now} opening={opening} />;
 }

@@ -140,7 +140,19 @@ const UPDATES = `
     foreign key (user_id, kind, category) references categories (user_id, kind, name) on update cascade
   );
   create index if not exists bills_user on bills (user_id);
+  alter table users add column if not exists notify_amounts boolean not null default false;
+  alter table users add column if not exists notify_evening boolean not null default true;
+  create table if not exists notices_sent (user_id uuid not null references users(id) on delete cascade, key text not null, sent_at timestamptz not null default now(), primary key (user_id, key));
   create table if not exists not_bills (user_id uuid not null references users(id) on delete cascade, key text not null, primary key (user_id, key));
+  create table if not exists push_devices (
+    endpoint text primary key,
+    user_id uuid not null references users(id) on delete cascade,
+    session_id uuid not null unique references sessions(id) on delete cascade,
+    p256dh text not null,
+    auth text not null,
+    created_at timestamptz not null default now()
+  );
+  create index if not exists push_devices_user on push_devices (user_id);
 `;
 
 const store = globalThis as unknown as { tallyDb?: Promise<Db> };
@@ -164,7 +176,7 @@ async function hosted(url: string): Promise<Db> {
     }
   };
   // The lock stops two servers starting at once from creating the tables twice.
-  if (!(await pool.query(`select to_regclass('public.not_bills') as t`)).rows[0].t) {
+  if (!(await pool.query(`select to_regclass('public.push_devices') as t`)).rows[0].t) {
     await tx(async (q) => {
       await q(`select pg_advisory_xact_lock(7203115)`);
       await q(SCHEMA);

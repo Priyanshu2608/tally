@@ -11,6 +11,7 @@ import { addPasskey, canUsePasskey, faceName } from "@/lib/passkey";
 import { ACCOUNT_TYPES, type Account, type Category, type Result, type Tx } from "@/lib/types";
 import { CategoryList } from "./CategoryList";
 import { AccountIcon, useCategories } from "./icons";
+import { NotificationsPage } from "./Notifications";
 import { NewPasscode, Passcode } from "./Passcode";
 import { Push } from "./Push";
 import { RecoveryCode } from "./RecoveryCode";
@@ -18,7 +19,7 @@ import { RecoveryCode } from "./RecoveryCode";
 const LOCKS = [[0, "Straight away"], [60, "After 1 minute"], [300, "After 5 minutes"], [900, "After 15 minutes"]] as const;
 const OFFLINE: Result = { ok: false, error: "Couldn't connect. Check your internet and try again." };
 type Ask = { title: string; hint: string; run: (passcode: string) => Promise<Result> };
-type Page = "name" | "accounts" | "categories" | "security" | "passcode" | "recovery" | "leave" | "delete" | "ask";
+type Page = "name" | "accounts" | "categories" | "notifications" | "security" | "passcode" | "recovery" | "leave" | "delete" | "ask";
 
 function Line({ label, value, onClick, danger }: { label: string; value?: ReactNode; onClick: () => void; danger?: boolean }) {
   return <li><button className={`row${danger ? " risky" : ""}`} onClick={onClick}>{label}<span className="row-end">{value}{!danger && <CaretRight size={15} weight="bold" aria-hidden />}</span></button></li>;
@@ -26,7 +27,7 @@ function Line({ label, value, onClick, danger }: { label: string; value?: ReactN
 
 export function Settings({ name, lockAfter, accounts, txs, balance, budget, now, covered, onName, onLockAfter, onAccount, onBudget, onStatement, onBills, bills, onCategory, onOrder, start, say, onClose }: {
   name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; balance: Map<string, number>; budget: number | null; now: string; covered: boolean;
-  onName: (n: string) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onBills: () => void; bills: number; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | null; say: (t: string) => void; onClose: () => void;
+  onName: (n: string) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onBills: () => void; bills: number; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | "notifications" | null; say: (t: string) => void; onClose: () => void;
 }) {
   const router = useRouter();
   const [pages, setPages] = useState<Page[]>(start ? [start] : []);
@@ -105,6 +106,7 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
         <CategoryList key={side} categories={categories.filter((c) => c.kind === side)} onOpen={(c) => onCategory(c, side)} onOrder={onOrder} />
       </Push>
     ),
+    notifications: () => <NotificationsPage key="notifications" act={act} say={say} onBack={pop} />,
     security: () => (
       <Push key="security" title="Security" onBack={pop} covered={pages.at(-1) !== "security"}>
         <ul className="group settings">
@@ -168,6 +170,7 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
           <Line label="Monthly budget" value={budget === null ? "Not set" : inr(budget)} onClick={onBudget} />
         </ul>
         <ul className="group settings">
+          <Line label="Notifications" onClick={() => push("notifications")} />
           <Line label="Security" onClick={() => { void refresh(); push("security"); }} />
           <li><button className="row" onClick={async () => { if ((await act(lockNow)).ok) router.refresh(); }}>Lock now</button></li>
         </ul>
