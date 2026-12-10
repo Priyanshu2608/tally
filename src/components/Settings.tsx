@@ -24,9 +24,9 @@ function Line({ label, value, onClick, danger }: { label: string; value?: ReactN
   return <li><button className={`row${danger ? " risky" : ""}`} onClick={onClick}>{label}<span className="row-end">{value}{!danger && <CaretRight size={15} weight="bold" aria-hidden />}</span></button></li>;
 }
 
-export function Settings({ name, lockAfter, accounts, txs, balance, budget, now, covered, onName, onLockAfter, onAccount, onBudget, onStatement, onCategory, onOrder, start, say, onClose }: {
+export function Settings({ name, lockAfter, accounts, txs, balance, budget, now, covered, onName, onLockAfter, onAccount, onBudget, onStatement, onBills, bills, onCategory, onOrder, start, say, onClose }: {
   name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; balance: Map<string, number>; budget: number | null; now: string; covered: boolean;
-  onName: (n: string) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | null; say: (t: string) => void; onClose: () => void;
+  onName: (n: string) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onBills: () => void; bills: number; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | null; say: (t: string) => void; onClose: () => void;
 }) {
   const router = useRouter();
   const [pages, setPages] = useState<Page[]>(start ? [start] : []);
@@ -163,6 +163,7 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
         <ul className="group settings">
           <Line label="Accounts and cards" value={accounts.length} onClick={() => push("accounts")} />
           <Line label="Categories" value={categories.length} onClick={() => push("categories")} />
+          <Line label="Bills" value={bills} onClick={onBills} />
           <Line label="Upload a statement" onClick={onStatement} />
           <Line label="Monthly budget" value={budget === null ? "Not set" : inr(budget)} onClick={onBudget} />
         </ul>

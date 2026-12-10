@@ -1,7 +1,7 @@
 import "server-only";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { STARTERS, type Account, type Category, type Tx } from "./types";
+import { STARTERS, type Account, type Bill, type Category, type Tx } from "./types";
 
 export type Query = <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>;
 type Db = { query: Query; tx: <T>(work: (q: Query) => Promise<T>) => Promise<T> };
@@ -123,6 +123,24 @@ const UPDATES = `
     in_id uuid not null references transactions(id) on delete cascade,
     primary key (out_id, in_id)
   );
+  create table if not exists bills (
+    id uuid primary key,
+    user_id uuid not null references users(id) on delete cascade,
+    name text not null,
+    amount bigint not null check (amount > 0),
+    every text not null check (every in ('week','month','quarter','year')),
+    due date not null,
+    kind text not null default 'spent' check (kind = 'spent'),
+    category text not null,
+    account_id uuid,
+    match text,
+    settled date,
+    settled_on date,
+    foreign key (user_id, account_id) references accounts (user_id, id) on delete set null (account_id),
+    foreign key (user_id, kind, category) references categories (user_id, kind, name) on update cascade
+  );
+  create index if not exists bills_user on bills (user_id);
+  create table if not exists not_bills (user_id uuid not null references users(id) on delete cascade, key text not null, primary key (user_id, key));
 `;
 
 const store = globalThis as unknown as { tallyDb?: Promise<Db> };
@@ -146,7 +164,7 @@ async function hosted(url: string): Promise<Db> {
     }
   };
   // The lock stops two servers starting at once from creating the tables twice.
-  if (!(await pool.query(`select to_regclass('public.not_transfers') as t`)).rows[0].t) {
+  if (!(await pool.query(`select to_regclass('public.not_bills') as t`)).rows[0].t) {
     await tx(async (q) => {
       await q(`select pg_advisory_xact_lock(7203115)`);
       await q(SCHEMA);
@@ -180,11 +198,11 @@ export function db(): Promise<Db> {
   return store.tallyDb;
 }
 
-export type Money = { accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[] };
+export type Money = { accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[] };
 
 export async function loadMoney(userId: string): Promise<Money> {
   const { query } = await db();
-  const [a, t, u, c, n] = await Promise.all([
+  const [a, t, u, c, n, b, x] = await Promise.all([
     query<Account>(`select id, name, type, last4, opening::float8 as opening, min_balance::float8 as min from accounts where user_id = $1 order by created_at, id`, [userId]),
     query<Tx>(
       `select id, kind, amount::float8 as amount, account_id as "accountId", to_account_id as "toAccountId", category, note,
@@ -195,6 +213,8 @@ export async function loadMoney(userId: string): Promise<Money> {
     query<{ budget: number | null }>(`select budget::float8 as budget from users where id = $1`, [userId]),
     query<Category>(`select id, kind, name, icon, budget::float8 as budget, fixed from categories where user_id = $1 order by position, name`, [userId]),
     query<{ key: string }>(`select out_id || ':' || in_id as key from not_transfers where user_id = $1`, [userId]),
+    query<Bill>(`select id, name, amount::float8 as amount, every, to_char(due, 'YYYY-MM-DD') as due, category, account_id as "accountId", match, to_char(settled, 'YYYY-MM-DD') as settled, to_char(settled_on, 'YYYY-MM-DD') as "settledOn" from bills where user_id = $1 order by name`, [userId]),
+    query<{ key: string }>(`select key from not_bills where user_id = $1`, [userId]),
   ]);
-  return { accounts: a.rows, txs: t.rows, budget: u.rows[0]?.budget ?? null, categories: c.rows, dismissed: n.rows.map((r) => r.key) };
+  return { accounts: a.rows, txs: t.rows, budget: u.rows[0]?.budget ?? null, categories: c.rows, dismissed: n.rows.map((r) => r.key), bills: b.rows, notBills: x.rows.map((r) => r.key) };
 }

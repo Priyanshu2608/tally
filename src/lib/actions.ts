@@ -7,7 +7,7 @@ import { db, loadMoney, type Money } from "./db";
 import { shiftDay, today } from "./calc";
 import { run } from "./run";
 import { gapDate, lineKey, matchLines } from "./statement";
-import { OTHER, type Account, type Category, type Result, type Tx } from "./types";
+import { OTHER, type Account, type Bill, type Category, type Result, type Tx } from "./types";
 
 const MAX = 99_999_999_999;
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => {
@@ -275,6 +275,7 @@ export async function removeCategory(id: string): Promise<Result<{ money: Money 
       if (!rows[0]) return;
       if (rows[0].name === OTHER) throw new Problem("“Other” can't be deleted.");
       await q(`update transactions set category = $4 where user_id = $1 and kind = $2 and category = $3`, [userId, rows[0].kind, rows[0].name, OTHER]);
+      await q(`update bills set category = $4 where user_id = $1 and kind = $2 and category = $3`, [userId, rows[0].kind, rows[0].name, OTHER]);
       await q(`delete from categories where id = $1 and user_id = $2`, [id, userId]);
     });
     return { money: await loadMoney(userId) };
@@ -285,6 +286,53 @@ export async function orderCategories(ids: string[]): Promise<Result> {
   return run(async () => {
     const { userId } = await requireOpen();
     await (await db()).query(`update categories c set position = o.n from unnest($2::uuid[]) with ordinality as o(id, n) where c.id = o.id and c.user_id = $1`, [userId, z.array(z.uuid()).max(100).parse(ids)]);
+  });
+}
+
+const billSchema = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(60),
+  amount: z.number().int().positive().max(MAX),
+  every: z.enum(["week", "month", "quarter", "year"]),
+  due: date,
+  category: z.string().max(30),
+  accountId: z.uuid().nullable(),
+  match: z.string().trim().toLowerCase().max(140).nullable(),
+  settled: date.nullable(),
+  settledOn: date.nullable(),
+});
+
+export async function saveBill(input: Bill): Promise<Result<{ money: Money }>> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    const b = billSchema.parse(input);
+    const { query } = await db();
+    if ((await query<{ n: number }>(`select count(*)::int as n from bills where user_id = $1 and id <> $2`, [userId, b.id])).rows[0].n >= 200) throw new Problem("That's the most bills you can have.");
+    const { rows } = await query(
+      `insert into bills (id, user_id, name, amount, every, due, category, account_id, match, settled, settled_on) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       on conflict (id) do update set name = $3, amount = $4, every = $5, due = $6, category = $7, account_id = $8, match = $9, settled = $10, settled_on = $11
+       where bills.user_id = $2 returning id`,
+      [b.id, userId, b.name, b.amount, b.every, b.due, b.category, b.accountId, b.match || null, b.settled, b.settledOn],
+    );
+    if (!rows.length) throw new Problem("Couldn't save that bill.");
+    return { money: await loadMoney(userId) };
+  });
+}
+
+/** Payments already recorded stay in the ledger. */
+export async function removeBill(id: string): Promise<Result<{ money: Money }>> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    await (await db()).query(`delete from bills where id = $1 and user_id = $2`, [z.uuid().parse(id), userId]);
+    return { money: await loadMoney(userId) };
+  });
+}
+
+export async function notABill(key: string): Promise<Result<{ money: Money }>> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    await (await db()).query(`insert into not_bills (user_id, key) values ($1, $2) on conflict do nothing`, [userId, z.string().min(1).max(200).parse(key)]);
+    return { money: await loadMoney(userId) };
   });
 }
 

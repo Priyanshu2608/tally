@@ -100,7 +100,7 @@ export function byCategory(txs: Tx[], month: string, upTo = 31) {
 /** Categories paid about once a month. They count against the budget but not towards the daily pace. */
 export const fixedNames = (categories: Category[]) => categories.filter((c) => c.fixed && c.kind === "spent").map((c) => c.name);
 
-export function budgetStatus(txs: Tx[], budget: number, now: string, fixed: string[]) {
+export function budgetStatus(txs: Tx[], budget: number, now: string, fixed: string[], toCome = 0) {
   const month = monthOf(now);
   const day = Number(now.slice(8));
   const last = daysIn(month);
@@ -112,13 +112,15 @@ export function budgetStatus(txs: Tx[], budget: number, now: string, fixed: stri
     if (!fixed.includes(t.category ?? "")) everyday += t.amount;
   }
   const left = budget - spent;
+  // Money already promised to bills is not free to spend.
+  const free = left - toCome;
   const daysLeft = last - day + 1;
   let runsOut: string | null = null;
-  if (left > 0 && day >= 5 && everyday > 0) {
-    const on = day + Math.ceil(left / (everyday / day));
+  if (free > 0 && day >= 5 && everyday > 0) {
+    const on = day + Math.ceil(free / (everyday / day));
     if (on <= last) runsOut = `${month}-${String(on).padStart(2, "0")}`;
   }
-  return { spent, left, daysLeft, perDay: left > 0 ? Math.floor(left / daysLeft / 100) * 100 : 0, runsOut };
+  return { spent, left, free, daysLeft, perDay: free > 0 ? Math.floor(free / daysLeft / 100) * 100 : 0, runsOut };
 }
 
 export function shiftDay(date: string, by: number): string {

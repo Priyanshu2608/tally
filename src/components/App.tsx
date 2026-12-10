@@ -3,14 +3,18 @@
 import { ArrowsLeftRight, CaretRight, ChartBar, FilePdf, Notebook, Plus, SunHorizon, Wallet, WarningCircle } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
-import { orderCategories, refreshMoney, removeAccount, removeCategory, removeTx, saveAccount, saveBudget, saveCategory, saveTx } from "@/lib/actions";
+import { findBills, nextDue, occurrence, shortfalls, stillToCome, whenDue, type Due } from "@/lib/bills";
+import { notABill, orderCategories, refreshMoney, removeAccount, removeBill, removeCategory, removeTx, saveAccount, saveBill, saveBudget, saveCategory, saveTx } from "@/lib/actions";
 import { newId } from "@/lib/browser";
 import { accountRisk, balances, budgetStatus, byCategory, findTransfers, fixedNames, inr, monthOf, newestFirst, shiftMonth, showDate, today, totals } from "@/lib/calc";
 import { monthTint } from "@/lib/notes";
 import type { Money } from "@/lib/db";
-import type { Account, Category, Result, Tx } from "@/lib/types";
+import { OTHER, type Account, type Bill, type Category, type Result, type Tx } from "@/lib/types";
 import { Dial } from "./Dial";
 import { AccountForm, BudgetForm, TxForm } from "./Forms";
+import { BillForm } from "./BillForm";
+import { BillsPage, DueRow } from "./Bills";
+import { PaidSheet } from "./PaidSheet";
 import { CategoryForm } from "./CategoryForm";
 import { CategoriesContext, CategoryIcon, useCategories } from "./icons";
 import { NoteCard } from "./NoteCard";
@@ -38,6 +42,8 @@ type Open =
   | { kind: "card"; id: string }
   | { kind: "budget" }
   | { kind: "transfers" }
+  | { kind: "bill"; bill: Bill; isNew: boolean }
+  | { kind: "paid"; due: Due }
   | { kind: "edit-category"; category: Category | null; side: Category["kind"] }
   | { kind: "statement"; into?: string }
   | { kind: "category"; category: string; month: string }
@@ -57,13 +63,16 @@ function Screen({ title, side, active, children }: { title: string; side?: React
   );
 }
 
-export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; startDate: string; openAdd: boolean }) {
+export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[]; startDate: string; openAdd: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(props.name);
   const [lockAfter, setLockAfter] = useState(props.lockAfter);
   const [settings, setSettings] = useState<false | "root" | "categories">(false);
   const [categories, setCategories] = useState(props.categories);
   const [dismissed, setDismissed] = useState(props.dismissed);
+  const [bills, setBills] = useState(props.bills);
+  const [notBills, setNotBills] = useState(props.notBills);
+  const [billsOpen, setBillsOpen] = useState(false);
   const [accounts, setAccounts] = useState(props.accounts);
   const [txs, setTxs] = useState(props.txs);
   const [budget, setBudget] = useState(props.budget);
@@ -81,6 +90,8 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     setBudget(m.budget);
     setCategories(m.categories);
     setDismissed(m.dismissed);
+    setBills(m.bills);
+    setNotBills(m.notBills);
   }
   // Coming back to the app: move to the right day, and pick up changes made on another device.
   const pending = useRef(0);
@@ -108,6 +119,9 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
 
   const fixed = useMemo(() => fixedNames(categories), [categories]);
   const pairs = useMemo(() => findTransfers(txs, dismissed), [txs, dismissed]);
+  const dues = useMemo(() => bills.map((b) => nextDue(b, txs, now)).sort((a, b) => a.date.localeCompare(b.date)), [bills, txs, now]);
+  const found = useMemo(() => findBills(txs, bills, notBills, now), [txs, bills, notBills, now]);
+  const toCome = useMemo(() => stillToCome(dues, now), [dues, now]);
   const sorted = useMemo(() => [...txs].sort(newestFirst), [txs]);
   const balance = useMemo(() => balances(accounts, txs), [accounts, txs]);
   const close = useCallback(() => setOpen(null), []);
@@ -193,6 +207,17 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     setCategories(before);
     say(r.error);
   }
+  const putBill = putCategory;
+  const newBill = (p: Partial<Bill> = {}): Bill => ({ id: newId(), name: "", amount: 0, every: "month", due: now, category: categories.find((c) => c.name === "Bills" && c.kind === "spent")?.name ?? OTHER, accountId: null, match: null, settled: null, settledOn: null, ...p });
+  const repeat = (t: Tx) => setOpen({ kind: "bill", isNew: true, bill: newBill({ name: t.note ?? t.category ?? "", amount: t.amount, due: occurrence(t.date, "month", 1), category: t.category ?? OTHER, accountId: t.accountId, match: t.note?.toLowerCase() ?? null }) });
+  function payBill(d: Due, p: { amount: number; accountId: string; date: string }) {
+    const tx: Tx = { id: newId(), kind: "spent", toAccountId: null, category: d.bill.category, note: d.bill.name, createdAt: new Date().toISOString(), ...p };
+    close();
+    void putTx(tx, `${d.bill.name} paid`, () => { void dropTx(tx, "Payment removed"); void putBill(() => saveBill(d.bill)); });
+    // A late payment can sit nearer the following date, so the date being ticked off is recorded too.
+    void putBill(() => saveBill({ ...d.bill, settled: d.date, settledOn: now }));
+  }
+
   async function putBudget(value: number | null) {
     const r = await send(() => saveBudget(value));
     if (!r.ok) return say(r.error);
@@ -223,9 +248,9 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   return (
     <CategoriesContext value={categories}>
     <div className={`app${open ? " behind" : ""}`} style={monthTint(now)}>
-      <div className="stage" inert={open !== null || settings !== false}>
+      <div className="stage" inert={open !== null || settings !== false || billsOpen}>
         <Screen title={showDate(now, { month: "long" })} side={<><p>{showDate(now, { weekday: "short", day: "numeric", month: "short" })}</p>{me}</>} active={tab === "today"}>
-          {welcome || <Today fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => setTab("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
+          {welcome || <Today dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => setTab("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
         </Screen>
         <Screen title="Ledger" side={me} active={tab === "ledger"}>
           {welcome || <Ledger txs={sorted} list={list} />}
@@ -253,12 +278,21 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       </div>
 
       {settings && (
-        <Settings start={settings === "categories" ? "categories" : null} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} name={name} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
+        <Settings bills={bills.length} onBills={() => { setSettings(false); setBillsOpen(true); }} start={settings === "categories" ? "categories" : null} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} name={name} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
           onName={setName} onLockAfter={setLockAfter} onAccount={(account) => setOpen({ kind: "account", account })} onBudget={() => setOpen({ kind: "budget" })} onStatement={() => setOpen({ kind: "statement" })} say={say} onClose={() => setSettings(false)} />
       )}
+      {billsOpen && (
+        <BillsPage dues={dues} found={found} still={open !== null} onBack={() => setBillsOpen(false)}
+          onAdd={() => setOpen({ kind: "bill", bill: newBill(), isNew: true })}
+          onFound={(f) => setOpen({ kind: "bill", isNew: true, bill: newBill({ name: f.name, amount: f.amount, every: f.every, due: occurrence(f.due, f.every, 1), category: f.category, accountId: f.accountId, match: f.match }) })}
+          onNo={async (f) => { const r = await send(() => notABill(f.key)); if (r.ok) take(r.money); else say(r.error); }}
+          onOpen={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} />
+      )}
+      {open?.kind === "bill" && <BillForm key={open.bill.id} bill={open.bill} isNew={open.isNew} accounts={accounts} onClose={close} onSave={(b) => putBill(() => saveBill(b))} onDelete={(b) => putBill(() => removeBill(b.id))} />}
+      {open?.kind === "paid" && <PaidSheet due={open.due} accounts={accounts} fallback={lastUsed} now={now} onClose={close} onPaid={(p) => payBill(open.due, p)} onSkip={() => void putBill(() => saveBill({ ...open.due.bill, settled: open.due.date, settledOn: now }))} />}
       {open?.kind === "add" && <QuickAdd accounts={accounts} balance={balance} now={now} lastAccountId={lastUsed} onSave={quickSave} onTransfer={newTransfer} onClose={close} />}
       {open?.kind === "tx" && (
-        <TxForm key={open.tx.id} tx={open.tx} isNew={open.isNew} accounts={accounts} onClose={close}
+        <TxForm key={open.tx.id} onRepeat={open.tx.kind === "spent" ? repeat : undefined} tx={open.tx} isNew={open.isNew} accounts={accounts} onClose={close}
           onSave={(t) => { close(); void putTx(t, open.isNew ? "Transfer saved" : "Entry updated"); }}
           onDelete={(t) => { close(); deleteTx(t); }} />
       )}
@@ -304,17 +338,25 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
 
 type ListProps = { accounts: Account[]; now: string; onOpen: (t: Tx) => void; onDelete: (t: Tx) => void };
 
-function Today({ txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
+function Today({ dues, found, toCome, onBills, onDue, onPaid, txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { dues: Due[]; found: number; toCome: number; onBills: () => void; onDue: (d: Due) => void; onPaid: (d: Due) => void; fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const { now } = list;
   const day = picked && monthOf(picked) === monthOf(now) && picked <= now ? picked : null;
+  const soon = dues.filter((d) => d.days <= 7);
   const shown = day ? txs.filter((t) => t.date === day) : txs.slice(0, 8);
   return (
     <>
       <Dial txs={txs} now={now} selected={day} onSelect={setPicked} />
-      {!day && <Risks txs={txs} list={list} fixed={fixed} balance={balance} onAccount={onAccount} onInsights={onInsights} />}
+      {!day && <Risks dues={dues} txs={txs} list={list} fixed={fixed} balance={balance} onAccount={onAccount} onInsights={onInsights} />}
       {!day && transfers > 0 && <button className="risk calm" onClick={onTransfers}><ArrowsLeftRight size={24} weight="bold" aria-hidden /><span><b>{transfers === 1 ? "Is this a transfer?" : `Are these ${transfers} transfers?`}</b>Money you move between your own accounts isn’t spending.</span></button>}
-      {!day && <Budget fixed={fixed} txs={txs} budget={budget} now={now} onOpen={onBudget} />}
+      {!day && <Budget toCome={toCome} fixed={fixed} txs={txs} budget={budget} now={now} onOpen={onBudget} />}
+      {!day && (soon.length > 0 || found > 0) && (
+        <section className="day">
+          <h3><span>Bills</span><button className="text-button" onClick={onBills}>See all</button></h3>
+          {soon.length > 0 && <ul className="group">{soon.slice(0, 3).map((d) => <DueRow key={d.bill.id} due={d} onOpen={() => onDue(d)} onPaid={() => onPaid(d)} />)}</ul>}
+          {found > 0 && <button className="wide gap-top" onClick={onBills}>{found === 1 ? "1 repeating payment found" : `${found} repeating payments found`}<CaretRight size={16} weight="bold" aria-hidden /></button>}
+        </section>
+      )}
       {shown.length > 0 && <TxList {...list} txs={shown} />}
       {!shown.length && <p className="quiet centre">{day ? "Nothing recorded this day." : "Tap + to add your first entry."}</p>}
       {day ? <button className="link" onClick={() => setPicked(null)}>Back to the whole month</button> : txs.length > 8 && <button className="link" onClick={onAll}>See all entries</button>}
@@ -322,8 +364,9 @@ function Today({ txs, balance, budget, list, fixed, transfers, onTransfers, onIn
   );
 }
 
-function Risks({ txs, list, fixed, balance, onAccount, onInsights }: { fixed: string[]; onInsights: () => void; txs: Tx[]; list: ListProps; balance: Map<string, number>; onAccount: (id: string) => void }) {
+function Risks({ dues, txs, list, fixed, balance, onAccount, onInsights }: { dues: Due[]; fixed: string[]; onInsights: () => void; txs: Tx[]; list: ListProps; balance: Map<string, number>; onAccount: (id: string) => void }) {
   const categories = useCategories();
+  const short = shortfalls(dues, balance, new Map(list.accounts.flatMap((a) => (a.min === null ? [] : [[a.id, a.min] as const]))));
   const tight = categories.flatMap((c) => {
     if (c.budget === null || c.kind !== "spent") return [];
     const s = budgetStatus(txs.filter((t) => t.category === c.name), c.budget, list.now, c.fixed ? [c.name] : []);
@@ -340,6 +383,17 @@ function Risks({ txs, list, fixed, balance, onAccount, onInsights }: { fixed: st
   });
   return (
     <>
+      {list.accounts.filter((a) => a.type !== "card").map((a) => {
+        // Each shortfall includes the bills before it, so the last one is the whole amount missing.
+        const mine = short.filter((s) => s.due.bill.accountId === a.id);
+        const total = mine.at(-1);
+        return total && (
+          <button key={a.id} className="risk" onClick={() => onAccount(a.id)}>
+            <WarningCircle size={26} weight="fill" aria-hidden />
+            <span><b>{a.name} is {inr(total.short)} short for {mine.length > 1 ? `${mine.length} bills` : total.due.bill.name}</b>{mine.length > 1 ? `${mine.map((m) => m.due.bill.name).slice(0, 3).join(", ")}, all due within a week` : `${whenDue(total.due.days, showDate(total.due.date, { day: "numeric", month: "short" }))}, ${inr(total.due.amount)}`}{a.min ? `. This keeps your ${inr(a.min)} limit` : ""}.</span>
+          </button>
+        );
+      })}
       {low}
       {tight.length > 0 && (
         <button className="risk" onClick={onInsights}>
@@ -354,14 +408,15 @@ function Risks({ txs, list, fixed, balance, onAccount, onInsights }: { fixed: st
   );
 }
 
-function Budget({ fixed, txs, budget, now, onOpen }: { fixed: string[]; txs: Tx[]; budget: number | null; now: string; onOpen: () => void }) {
+function Budget({ toCome, fixed, txs, budget, now, onOpen }: { toCome: number; fixed: string[]; txs: Tx[]; budget: number | null; now: string; onOpen: () => void }) {
   if (budget === null) return <button className="budget bare" onClick={onOpen}><b>Set a monthly budget</b><CaretRight size={16} weight="bold" aria-hidden /></button>;
-  const s = budgetStatus(txs, budget, now, fixed);
-  const warn = s.left <= 0 || s.runsOut !== null;
+  const s = budgetStatus(txs, budget, now, fixed, toCome);
+  const warn = s.left <= 0 || s.free < 0 || s.runsOut !== null;
   const line = s.left < 0 ? `You’ve passed your ${inr(budget)} budget.`
     : s.left === 0 ? `You’ve used all of your ${inr(budget)} budget.`
+    : s.free < 0 ? `${inr(toCome)} of bills are still to come, ${inr(-s.free)} more than you have left.`
     : s.runsOut ? `At this pace it runs out on ${showDate(s.runsOut, { day: "numeric", month: "long" })}.`
-    : `${s.daysLeft === 1 ? "Last day of the month" : `About ${inr(s.perDay)} a day for ${s.daysLeft} days`}.`;
+    : `${s.daysLeft === 1 ? "Last day of the month" : `About ${inr(s.perDay)} a day for ${s.daysLeft} days`}${toCome ? `, after ${inr(toCome)} of bills` : ""}.`;
   return (
     <button className={`budget${warn ? " warn" : ""}`} onClick={onOpen}>
       <span className="budget-top"><b>{s.left < 0 ? `${inr(-s.left)} over` : `${inr(s.left)} left`}</b><span>of {inr(budget)}</span></span>

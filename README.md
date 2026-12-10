@@ -54,3 +54,7 @@ Money is stored as whole paise. Dates are India dates. `/?add` opens straight in
 
 - The same amount leaving one account and reaching another within three days is suggested as a transfer, never joined without asking.
 - Entries refer to categories by name, and the database renames them together. Deleting a category moves its entries to Other.
+
+## Bills
+
+`src/lib/bills.ts` finds payments that repeat weekly, monthly, quarterly or yearly, and suggests them. A bill is ticked off when a payment with its name appears, or by hand. Bills still to come this month are set aside from the daily amount shown under the budget.

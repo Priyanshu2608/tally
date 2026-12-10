@@ -39,6 +39,25 @@ export type Category = {
   fixed: boolean;
 };
 
+export type Every = "week" | "month" | "quarter" | "year";
+
+export type Bill = {
+  id: string;
+  name: string;
+  /** Paise. Used until there is a real payment to go by. */
+  amount: number;
+  every: Every;
+  /** Any one date it falls on. Later dates are counted from here. */
+  due: string;
+  category: string;
+  accountId: string | null;
+  /** The name it has on statements, in lower case. Null means it is recognised by category and amount. */
+  match: string | null;
+  /** The last due date ticked off or skipped by hand, and the day that was done. Payments up to that day are already counted. */
+  settled: string | null;
+  settledOn: string | null;
+};
+
 /** The catch-all. It cannot be renamed or deleted, because imports and deleted categories fall back to it. */
 export const OTHER = "Other";
 export const STARTERS: Omit<Category, "id" | "budget">[] = [

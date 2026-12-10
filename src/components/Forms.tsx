@@ -9,7 +9,8 @@ import { Sheet } from "./Sheet";
 
 const plain = (paise: number) => (paise % 100 ? (paise / 100).toFixed(2) : String(paise / 100));
 
-export function TxForm({ tx, isNew, accounts, onSave, onDelete, onClose }: {
+export function TxForm({ tx, isNew, accounts, onSave, onDelete, onRepeat, onClose }: {
+  onRepeat?: (t: Tx) => void;
   tx: Tx; isNew: boolean; accounts: Account[]; onSave: (t: Tx) => void; onDelete: (t: Tx) => void; onClose: () => void;
 }) {
   const [kind, setKind] = useState<Kind>(tx.kind);
@@ -62,6 +63,7 @@ export function TxForm({ tx, isNew, accounts, onSave, onDelete, onClose }: {
           <label><span>Note</span><input placeholder="Optional" maxLength={140} value={note} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
+        {!isNew && onRepeat && <button type="button" className="wide gap-top" onClick={() => onRepeat(tx)}>Make this a repeating bill</button>}
         {!isNew && <button type="button" className="danger" onClick={() => onDelete(tx)}>Delete entry</button>}
         <button type="submit" hidden />
       </form>
