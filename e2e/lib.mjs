@@ -47,6 +47,7 @@ export async function person(browser, { now, face = false, width = 393, height =
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   p.on("request", (r) => r.method() === "POST" && sent.push(r.postData() ?? ""));
   await p.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await p.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1");
   await p.evaluateOnNewDocument((fixed) => {
     const Real = Date;
     const start = Real.now();
@@ -121,7 +122,7 @@ export async function person(browser, { now, face = false, width = 393, height =
     await tap("Continue");
     await pin(passcode);
     await pin(passcode);
-    if (face) await tap("Turn on Touch ID", 1200);
+    if (face) await tap("Turn on Face ID", 1200);
     await has("Save your recovery code");
     const code = await p.$$eval(".recovery span", (s) => s.map((x) => x.textContent).join("-"));
     await tap("I’ve saved it");

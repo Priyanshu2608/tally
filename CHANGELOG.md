@@ -1,5 +1,9 @@
 # Changes
 
+## 1.0.1 (11 December 2026)
+
+- The install tip no longer covers "Get started" on a first visit in Safari
+
 ## 1.0.0 (10 December 2026)
 
 The first stable version.

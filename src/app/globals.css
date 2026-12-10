@@ -235,7 +235,7 @@ input.chip:focus, input.chip:not(:placeholder-shown) { width: 200px; }
 .behind .toast-area { inset: calc(var(--safe-top) + 8px) 18px auto; }
 .toast { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: fit-content; max-width: 100%; min-height: 50px; margin: 0 auto; padding: 3px 22px; border-radius: 25px; background: light-dark(#151917, #343836); color: #fff; box-shadow: 0 8px 28px var(--shade); font-size: .95rem; font-weight: 500; pointer-events: auto; animation: drop .5s var(--spring); }
 .toast button { min-height: 44px; font-weight: 650; color: var(--t-d); }
-.install { position: absolute; z-index: 5; inset: auto 18px calc(var(--safe-bottom) + 96px); display: flex; align-items: center; gap: 14px; padding: 14px 8px 14px 18px; border-radius: 24px; background: light-dark(#151917, #343836); color: #fff; box-shadow: 0 8px 28px var(--shade); animation: arrive .5s var(--spring); }
+.install { position: absolute; z-index: 5; inset: calc(var(--safe-top) + 12px) 18px auto; display: flex; align-items: center; gap: 14px; padding: 14px 8px 14px 18px; border-radius: 24px; background: light-dark(#151917, #343836); color: #fff; box-shadow: 0 8px 28px var(--shade); animation: arrive .5s var(--spring); }
 .behind .install { display: none; }
 .install svg { flex: none; }
 .install p { flex: 1; font-size: .9rem; }
@@ -436,3 +436,4 @@ input.chip:focus, input.chip:not(:placeholder-shown) { width: 200px; }
 .offer button:last-child svg { color: var(--soft); }
 .push-body .form-hint + .group { margin-top: 12px; }
 .version { margin-top: 22px; text-align: center; font-size: .85rem; color: var(--soft); }
+@media (max-height: 740px) { .art.full { transform: translateY(-52px) scale(.66); } }

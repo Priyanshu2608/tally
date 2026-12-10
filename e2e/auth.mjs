@@ -5,6 +5,16 @@ const code = (u) => u.p.$$eval(".recovery span", (s) => s.map((x) => x.textConte
 
 export default async function auth({ app, browser, step }) {
   const a = await person(browser, { now: app.now, face: true });
+  // A first visit in Safari, with its bars taking up part of the screen.
+  const guest = await person(browser, { now: app.now, height: 660 });
+  await guest.p.goto(URL_, { waitUntil: "networkidle0" });
+  await guest.has("Use Tally full screen");
+  await wait(1200);
+  const covered = await guest.p.$$eval(".step-end button", (all) => all.filter((x) => { const r = x.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== x; }).map((x) => x.innerText));
+  assert.deepEqual(covered, []);
+  await guest.ctx.close();
+  step("nothing covers the buttons on a first visit");
+
   await a.p.goto(URL_, { waitUntil: "networkidle0" });
   await a.tap("Get started");
   await a.tap("Continue");
@@ -18,7 +28,7 @@ export default async function auth({ app, browser, step }) {
   await a.has("didn’t match");
   await a.pin("258036");
   await a.pin("258036");
-  await a.tap("Turn on Touch ID", 1200);
+  await a.tap("Turn on Face ID", 1200);
   await a.has("Save your recovery code");
   const first = await code(a);
   await a.tap("I’ve saved it");
@@ -135,7 +145,7 @@ export default async function auth({ app, browser, step }) {
   await a.tap("Sign out");
   await a.tap("Sign out", 1200);
   await a.tap("I already have a profile");
-  await a.tap("Use Touch ID", 1800);
+  await a.tap("Use Face ID", 1800);
   await a.has("₹19,760 left");
   await a.tap("Settings");
   await a.tap("Delete profile");
