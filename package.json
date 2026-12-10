@@ -1,6 +1,6 @@
 {
   "name": "tally",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev -H localhost",
@@ -10,7 +10,8 @@
     "start": "next start",
     "test": "node --test tests/*.test.ts",
     "lint": "eslint",
-    "check": "tsc --noEmit && eslint && npm test"
+    "check": "tsc --noEmit && eslint && npm test",
+    "e2e": "node e2e/run.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
@@ -27,6 +28,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@electric-sql/pglite-socket": "^0.3.3",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
@@ -35,6 +37,9 @@
     "@types/web-push": "^3.6.4",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "http_ece": "^1.2.1",
+    "prettier": "^3.10.2",
+    "puppeteer-core": "^26.1.0",
     "typescript": "^5"
   },
   "overrides": {

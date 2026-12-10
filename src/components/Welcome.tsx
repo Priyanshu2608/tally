@@ -211,15 +211,15 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
       </div>
       {upload && <StatementSheet accounts={accounts} txs={txs} onClose={() => setUpload(false)} onLocked={() => router.refresh()} onMoney={(m) => { setAccounts(m.accounts); setTxs(m.txs); }} />}
       {form && (
-        <AccountForm account={form.account} fresh={!txs.some((t) => t.accountId === form.account?.id)} onClose={() => setForm(null)}
+        <AccountForm account={form.account} used={txs.filter((t) => t.accountId === form.account?.id || t.toAccountId === form.account?.id).length} fresh={!txs.some((t) => t.accountId === form.account?.id)} onClose={() => setForm(null)}
           onSave={async (a) => {
             const r = await saveAccount(a).catch(() => OFFLINE);
             if (r.ok) { setAccounts((all) => (all.some((x) => x.id === a.id) ? all.map((x) => (x.id === a.id ? a : x)) : [...all, a])); setForm(null); }
             return r;
           }}
           onDelete={async (a) => {
-            const r = await removeAccount(a.id).catch(() => OFFLINE);
-            if (r.ok) { setAccounts((all) => all.filter((x) => x.id !== a.id)); setForm(null); }
+            const r = await removeAccount(a.id).catch(() => OFFLINE as Extract<Awaited<ReturnType<typeof removeAccount>>, { ok: false }>);
+            if (r.ok) { setAccounts(r.money.accounts); setTxs(r.money.txs); setForm(null); }
             return r;
           }} />
       )}

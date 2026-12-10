@@ -11,7 +11,8 @@ A private money app, built as a Home Screen web app for iPhone. Many people can 
 | `npm run dev` | On this Mac: http://localhost:3000 (use `localhost`, not an IP, or Face ID won't work) |
 | `npm run demo:live` | For a phone on the same Wi-Fi: `http://<mac-ip>:3100`. Has a sample profile (passcode 258036). No Face ID, because that needs https |
 | `npm run demo:phone` | The same as a faster finished build, without live changes |
-| `npm run check` | Types, lint and tests |
+| `npm run check` | Types, lint and unit tests. A deploy stops if these fail |
+| `npm run e2e` | Drives the built app in Chrome: sign-in, statements, bills, notifications, updates and more. Run `npm run build` first |
 
 Without `DATABASE_URL`, data lives in `.data/` (embedded Postgres, ignored by git).
 

@@ -1,3 +1,8 @@
+import { unstable_isUnrecognizedActionError } from "next/navigation";
+
+/** After an update, a screen loaded before it asks the server for things that no longer exist. Only a reload helps. */
+export const isOutdated = (e: unknown) => unstable_isUnrecognizedActionError(e);
+
 export function applyTheme(theme: string) {
   const root = document.documentElement;
   if (theme === "auto") delete root.dataset.theme;

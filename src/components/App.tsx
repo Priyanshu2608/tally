@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import { findBills, nextDue, occurrence, shortfalls, stillToCome, whenDue, type Due } from "@/lib/bills";
 import { notABill, orderCategories, refreshMoney, removeAccount, removeBill, removeCategory, removeTx, saveAccount, saveBill, saveBudget, saveCategory, saveTx } from "@/lib/actions";
-import { newId } from "@/lib/browser";
+import { isOutdated, newId } from "@/lib/browser";
 import { accountRisk, balances, budgetStatus, byCategory, findTransfers, fixedNames, inr, monthOf, newestFirst, shiftMonth, showDate, today, totals } from "@/lib/calc";
 import { pushSupport } from "@/lib/push-client";
 import { monthTint } from "@/lib/notes";
@@ -49,7 +49,7 @@ type Open =
   | { kind: "statement"; into?: string }
   | { kind: "category"; category: string; month: string }
   | null;
-type Toast = { id: number; text: string; undo?: () => void } | null;
+type Toast = { id: number; text: string; undo?: () => void; label?: string } | null;
 const OFFLINE: Extract<Result, { ok: false }> = { ok: false, error: "Couldn't save. Check your connection and try again." };
 
 function Screen({ title, side, active, children }: { title: string; side?: ReactNode; active: boolean; children: ReactNode }) {
@@ -85,7 +85,11 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   const [toast, setToast] = useState<Toast>(null);
   const toastId = useRef(0);
 
+  const pending = useRef(0);
+  const behind = useRef(false);
   function take(m: Money) {
+    // This answer may have been written before something still being saved, so it is checked again afterwards.
+    if (pending.current) behind.current = true;
     setAccounts(m.accounts);
     setTxs(m.txs);
     setBudget(m.budget);
@@ -95,7 +99,6 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     setNotBills(m.notBills);
   }
   // Coming back to the app: move to the right day, and pick up changes made on another device.
-  const pending = useRef(0);
   const covered = useStayOpen(lockAfter, async () => {
     setNow(today());
     const r = pending.current ? null : await refreshMoney().catch(() => null);
@@ -105,8 +108,18 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   /** Every save goes through here, so a locked session shows the lock screen instead of an error. */
   async function send<T extends object>(work: () => Promise<Result<T>>): Promise<Result<T>> {
     pending.current++;
-    const r = await work().catch(() => OFFLINE as Result<T>);
+    let outdated = false;
+    const r = await work().catch((e) => {
+      outdated = isOutdated(e);
+      return { ok: false, error: outdated ? "Tally has been updated. Reload to carry on." : OFFLINE.error } as Result<T>;
+    });
     pending.current--;
+    // Said a moment later, so it replaces the caller's own message and keeps its button.
+    if (outdated) setTimeout(() => setToast({ id: ++toastId.current, text: "Tally has been updated. Reload to carry on.", undo: () => location.reload(), label: "Reload" }));
+    if (!pending.current && behind.current) {
+      behind.current = false;
+      void refreshMoney().then((m) => { if (m.ok) take(m); }).catch(() => null);
+    }
     if (!r.ok && r.locked) router.refresh();
     return r;
   }
@@ -202,10 +215,10 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     }
     return r;
   }
-  async function dropAccount(a: Account) {
+  async function dropAccount(a: Account): Promise<Result> {
     const r = await send(() => removeAccount(a.id));
     if (r.ok) {
-      setAccounts((all) => all.filter((x) => x.id !== a.id));
+      take(r.money);
       close();
     }
     return r;
@@ -231,10 +244,14 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   const repeat = (t: Tx) => setOpen({ kind: "bill", isNew: true, bill: newBill({ name: t.note ?? t.category ?? "", amount: t.amount, due: occurrence(t.date, "month", 1), category: t.category ?? OTHER, accountId: t.accountId, match: t.note?.toLowerCase() ?? null }) });
   function payBill(d: Due, p: { amount: number; accountId: string; date: string }) {
     const tx: Tx = { id: newId(), kind: "spent", toAccountId: null, category: d.bill.category, note: d.bill.name, createdAt: new Date().toISOString(), ...p };
+    const tick = async (b: Bill) => {
+      const r = await send(() => saveBill(b));
+      if (r.ok) take(r.money);
+    };
     close();
-    void putTx(tx, `${d.bill.name} paid`, () => { void dropTx(tx, "Payment removed"); void putBill(() => saveBill(d.bill)); });
-    // A late payment can sit nearer the following date, so the date being ticked off is recorded too.
-    void putBill(() => saveBill({ ...d.bill, settled: d.date, settledOn: now }));
+    void putTx(tx, `${d.bill.name} paid`, () => { void dropTx(tx, "Payment removed"); void tick(d.bill); })
+      // Only once the payment is stored. A late one can sit nearer the following date, so the date being ticked off is recorded too.
+      .then((ok) => { if (ok) void tick({ ...d.bill, settled: d.date, settledOn: now }); });
   }
 
   async function putBudget(value: number | null) {
@@ -315,7 +332,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
           onSave={(t) => { close(); void putTx(t, open.isNew ? "Transfer saved" : "Entry updated"); }}
           onDelete={(t) => { close(); deleteTx(t); }} />
       )}
-      {open?.kind === "account" && <AccountForm account={open.account} fresh={!txs.some((t) => t.accountId === open.account?.id || t.toAccountId === open.account?.id)} onSave={putAccount} onDelete={dropAccount} onClose={close} />}
+      {open?.kind === "account" && <AccountForm account={open.account} used={txs.filter((t) => t.accountId === open.account?.id || t.toAccountId === open.account?.id).length} fresh={!txs.some((t) => t.accountId === open.account?.id || t.toAccountId === open.account?.id)} onSave={putAccount} onDelete={dropAccount} onClose={close} />}
       {open?.kind === "statement" && (
         <StatementSheet accounts={accounts} txs={txs} into={open.into} onClose={close} onLocked={() => router.refresh()} onMoney={take} onTransfers={{ count: pairs.length, open: () => setOpen({ kind: "transfers" }) }} />
       )}
@@ -346,7 +363,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
         {toast && (
           <div className="toast" key={toast.id}>
             <span>{toast.text}</span>
-            {toast.undo && <button onClick={() => { const u = toast.undo!; setToast(null); u(); }}>Undo</button>}
+            {toast.undo && <button onClick={() => { const u = toast.undo!; setToast(null); u(); }}>{toast.label ?? "Undo"}</button>}
           </div>
         )}
       </div>

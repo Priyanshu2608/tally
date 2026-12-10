@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { newId } from "@/lib/browser";
-import { toPaise } from "@/lib/calc";
+import { toPaise, today } from "@/lib/calc";
 import { ACCOUNT_TYPES, OTHER, type Account, type AccountType, type Kind, type Result, type Tx } from "@/lib/types";
 import { AccountIcon, useCategories } from "./icons";
 import { Sheet } from "./Sheet";
@@ -33,6 +33,7 @@ export function TxForm({ tx, isNew, accounts, onSave, onDelete, onRepeat, onClos
     const paise = toPaise(amount);
     if (!paise) return setError("Enter an amount, such as 240 or 240.50.");
     if (!date) return setError("Choose a date.");
+    if (date > today()) return setError("That date hasn’t happened yet. For something coming up, add a bill.");
     if (kind === "transfer" && (!toId || toId === accountId)) return setError("Choose two different accounts.");
     onSave({ ...tx, kind, amount: paise, accountId, date, note: note.trim() || null, toAccountId: kind === "transfer" ? toId : null, category: kind === "transfer" ? null : category });
   };
@@ -59,7 +60,7 @@ export function TxForm({ tx, isNew, accounts, onSave, onDelete, onRepeat, onClos
               <select value={category} onChange={(e) => setCategory(e.target.value)}>{options.map((c) => <option key={c}>{c}</option>)}</select>
             </label>
           )}
-          <label><span>Date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          <label><span>Date</span><input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
           <label><span>Note</span><input placeholder="Optional" maxLength={140} value={note} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
@@ -79,8 +80,8 @@ const COMMON: Partial<Record<AccountType, string[]>> = {
 };
 
 /** `fresh` means the account has no entries yet, so its starting balance is simply the balance now. */
-export function AccountForm({ account, fresh, onSave, onDelete, onClose }: {
-  account: Account | null; fresh: boolean; onSave: (a: Account) => Promise<Result>; onDelete: (a: Account) => Promise<Result>; onClose: () => void;
+export function AccountForm({ account, used, fresh, onSave, onDelete, onClose }: {
+  account: Account | null; used: number; fresh: boolean; onSave: (a: Account) => Promise<Result>; onDelete: (a: Account) => Promise<Result>; onClose: () => void;
 }) {
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<AccountType>(account?.type ?? "bank");
@@ -89,6 +90,7 @@ export function AccountForm({ account, fresh, onSave, onDelete, onClose }: {
   const [min, setMin] = useState(account?.min ? plain(account.min) : "");
   const [negative, setNegative] = useState(account ? account.type !== "card" && account.opening < 0 : false);
   const [error, setError] = useState("");
+  const [sure, setSure] = useState(false);
   const numbered = type === "bank" || type === "card";
 
   const [id] = useState(() => account?.id ?? newId());
@@ -133,7 +135,8 @@ export function AccountForm({ account, fresh, onSave, onDelete, onClose }: {
         <p className="form-hint">{fresh ? `Enter ${type === "card" ? "what you owe" : "it"} once. Tally updates it as you add entries.` : "The amount before your first entry here. Changing it changes the balance now."}</p>
         {type !== "card" && min.trim() !== "" && <p className="form-hint">Tally warns you before an expense takes this account under the limit.</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        {account && <button type="button" className="danger" onClick={() => { if (!busy.current) void submit(onDelete(account)); }}>Delete account</button>}
+        {account && sure && <p className="form-hint">{used ? `This also deletes its ${used} ${used === 1 ? "entry" : "entries"}. It can’t be undone. Your other accounts keep their balances.` : "It has no entries."}</p>}
+        {account && <button type="button" className="danger" onClick={() => { if (!sure) setSure(true); else if (!busy.current) void submit(onDelete(account)); }}>{sure ? `Yes, delete ${account.name}` : "Delete account"}</button>}
         <button type="submit" hidden />
       </form>
     </Sheet>

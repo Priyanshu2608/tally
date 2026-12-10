@@ -182,6 +182,7 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
           <Line label="Sign out" danger onClick={() => push("leave")} />
           <Line label="Delete profile" danger onClick={() => push("delete")} />
         </ul>
+        <p className="version">Tally {process.env.NEXT_PUBLIC_VERSION}</p>
       </Push>
       {pages.map((p) => show[p]())}
     </>

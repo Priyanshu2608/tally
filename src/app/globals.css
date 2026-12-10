@@ -100,7 +100,7 @@ button.row:not(:disabled):active { background: color-mix(in srgb, var(--card) 88
 .month-head + .day { margin-top: 12px; }
 
 .figure-label { margin: 14px 4px 0; color: var(--soft); font-weight: 500; }
-.figure { margin: 0 4px; font-size: 3rem; line-height: 1.2; font-weight: 650; letter-spacing: -.04em; }
+.figure { margin: 0 4px; font-size: min(3rem, 11.5vw); line-height: 1.2; font-weight: 650; letter-spacing: -.04em; }
 .months { display: flex; gap: 8px; margin: 22px 0 16px; }
 .months button { flex: 1; display: grid; gap: 8px; justify-items: center; font-size: .82rem; font-weight: 500; color: var(--soft); }
 .months button > span { width: 100%; height: 132px; display: flex; align-items: flex-end; justify-content: center; }
@@ -185,7 +185,7 @@ input.chip:focus, input.chip:not(:placeholder-shown) { width: 200px; }
 .chip input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; }
 .chip:has(:focus-visible) { outline: 2px solid var(--tint); }
 .cats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 2px; margin: 16px -6px 0; }
-.cats button { display: grid; justify-items: center; gap: 5px; font-size: .74rem; font-weight: 500; }
+.cats button { display: grid; justify-items: center; gap: 5px; font-size: min(.74rem, 13px); font-weight: 500; }
 .cats .disc { width: 54px; height: 54px; transition: transform .3s var(--spring), background .15s, color .15s; }
 .cats button:active .disc { transform: scale(.88); background: var(--t-deep); color: #fff; }
 .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin-top: 10px; }
@@ -230,7 +230,9 @@ input.chip:focus, input.chip:not(:placeholder-shown) { width: 200px; }
 .form-error { color: var(--alert); font-weight: 500; }
 .danger { width: 100%; min-height: 54px; margin-top: 16px; border-radius: 24px; background: var(--card); color: var(--alert); font-weight: 550; }
 
-.toast-area { position: absolute; z-index: 20; inset: calc(var(--safe-top) + 8px) 18px auto; pointer-events: none; }
+/* Above the dock, so Undo never lands on top of another button. With a sheet open, the top is the free end. */
+.toast-area { position: absolute; z-index: 20; inset: auto 18px max(96px, calc(var(--safe-bottom) + 72px)); pointer-events: none; }
+.behind .toast-area { inset: calc(var(--safe-top) + 8px) 18px auto; }
 .toast { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: fit-content; max-width: 100%; min-height: 50px; margin: 0 auto; padding: 3px 22px; border-radius: 25px; background: light-dark(#151917, #343836); color: #fff; box-shadow: 0 8px 28px var(--shade); font-size: .95rem; font-weight: 500; pointer-events: auto; animation: drop .5s var(--spring); }
 .toast button { min-height: 44px; font-weight: 650; color: var(--t-d); }
 .install { position: absolute; z-index: 5; inset: auto 18px calc(var(--safe-bottom) + 96px); display: flex; align-items: center; gap: 14px; padding: 14px 8px 14px 18px; border-radius: 24px; background: light-dark(#151917, #343836); color: #fff; box-shadow: 0 8px 28px var(--shade); animation: arrive .5s var(--spring); }
@@ -247,7 +249,7 @@ input.chip:focus, input.chip:not(:placeholder-shown) { width: 200px; }
 @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
-@keyframes drop { from { transform: translateY(-110px) scale(.9); } }
+@keyframes drop { from { transform: translateY(40px) scale(.9); opacity: 0; } }
 @keyframes nudge { 20% { transform: translateX(-10px); } 50% { transform: translateX(8px); } 75% { transform: translateX(-4px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
@@ -433,3 +435,4 @@ input.chip:focus, input.chip:not(:placeholder-shown) { width: 200px; }
 .offer button:last-child { flex: none; width: 44px; height: 44px; display: grid; place-items: center; }
 .offer button:last-child svg { color: var(--soft); }
 .push-body .form-hint + .group { margin-top: 12px; }
+.version { margin-top: 22px; text-align: center; font-size: .85rem; color: var(--soft); }

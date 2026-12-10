@@ -15,7 +15,7 @@ export function PaidSheet({ due, accounts, fallback, now, onPaid, onSkip, onClos
   const save = () => {
     const paise = toPaise(amount);
     if (!paise) return setError("Enter the amount you paid.");
-    onPaid({ amount: paise, accountId, date: date || now });
+    onPaid({ amount: paise, accountId, date: date && date <= now ? date : now });
   };
   return (
     <Sheet title={due.bill.name} onClose={onClose}>

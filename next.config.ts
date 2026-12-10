@@ -1,5 +1,6 @@
 import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
+import { version } from "./package.json";
 
 // Lets a phone on the same Wi-Fi load the live demo. Development only.
 const lan = Object.values(networkInterfaces()).flatMap((list) => list ?? []).filter((i) => i.family === "IPv4" && !i.internal).map((i) => i.address);
@@ -8,6 +9,7 @@ const policy = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "styl
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_VERSION: version },
   headers: async () => [{
     source: "/:path*",
     headers: [

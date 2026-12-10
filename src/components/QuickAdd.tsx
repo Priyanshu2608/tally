@@ -57,7 +57,7 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
     const amount = toPaise(value);
     if (!amount) return setNudge((n) => n + 1);
     const box = e.currentTarget.getBoundingClientRect();
-    onSave({ id, kind, amount, accountId, category, date: date || now, note: note.trim() || null }, { x: box.left + box.width / 2, y: box.top + 27 });
+    onSave({ id, kind, amount, accountId, category, date: date && date <= now ? date : now, note: note.trim() || null }, { x: box.left + box.width / 2, y: box.top + 27 });
   };
 
   return (

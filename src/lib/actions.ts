@@ -9,6 +9,8 @@ import { run } from "./run";
 import { gapDate, lineKey, matchLines } from "./statement";
 import { OTHER, type Account, type Bill, type Category, type Result, type Tx } from "./types";
 
+/** The name of the one entry that stands in for whatever a statement doesn't explain. */
+const GAP = "Not on statement";
 const MAX = 99_999_999_999;
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => {
   const t = new Date(`${d}T00:00:00Z`);
@@ -55,14 +57,28 @@ export async function saveAccount(input: Account): Promise<Result> {
   });
 }
 
-export async function removeAccount(id: string): Promise<Result> {
+/** Deletes the account with its entries. Transfers vanish too, so the other account's starting balance takes up the difference. */
+export async function removeAccount(id: string): Promise<Result<{ money: Money }>> {
   return run(async () => {
     const { userId } = await requireOpen();
     const key = z.uuid().parse(id);
-    const { query } = await db();
-    const used = await query(`select 1 from transactions where user_id = $1 and (account_id = $2 or to_account_id = $2) limit 1`, [userId, key]);
-    if (used.rows.length) throw new Problem("This account has entries, so it can't be deleted.");
-    await query(`delete from accounts where id = $2 and user_id = $1`, [userId, key]);
+    await (await db()).tx(async (q) => {
+      const own = await q(`select id from accounts where user_id = $1 order by id for update`, [userId]);
+      if (!own.rows.some((r) => r.id === key)) return;
+      await q(
+        `update accounts a set opening = a.opening + m.v from (
+           select other, sum(v) as v from (
+             select to_account_id as other, amount as v from transactions where user_id = $1 and kind = 'transfer' and account_id = $2
+             union all
+             select account_id, -amount from transactions where user_id = $1 and kind = 'transfer' and to_account_id = $2
+           ) t group by other
+         ) m where a.id = m.other and a.user_id = $1`,
+        [userId, key],
+      );
+      await q(`delete from transactions where user_id = $1 and (account_id = $2 or to_account_id = $2)`, [userId, key]);
+      await q(`delete from accounts where id = $2 and user_id = $1`, [userId, key]);
+    });
+    return { money: await loadMoney(userId) };
   });
 }
 
@@ -70,9 +86,11 @@ export async function saveTx(input: Tx): Promise<Result> {
   return run(async () => {
     const { userId } = await requireOpen();
     const t = txSchema.parse(input);
+    // A day's grace, because a phone's clock can be slightly ahead.
+    if (t.date > shiftDay(today(), 1)) throw new Problem("That date hasn't happened yet.");
     const { rows } = await (await db()).query(
-      `insert into transactions (id, user_id, kind, amount, account_id, to_account_id, category, note, date, created_at)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+      `insert into transactions (id, user_id, kind, amount, account_id, to_account_id, category, note, date, created_at, gap)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, $8 is not distinct from '${GAP}')
        on conflict (id) do update set kind = $3, amount = $4, account_id = $5, to_account_id = $6, category = $7, note = $8, date = $9
        where transactions.user_id = $2 returning id`,
       [t.id, userId, t.kind, t.amount, t.accountId, t.toAccountId, t.category, t.note || null, t.date, t.createdAt],
@@ -106,7 +124,7 @@ const lineSchema = z.object({
 const importSchema = z.object({
   account: accountSchema,
   isNew: z.boolean(),
-  lines: z.array(lineSchema).min(1).max(5000),
+  lines: z.array(lineSchema).min(1),
   balanceNow: z.number().int().min(-MAX).max(MAX),
 });
 
@@ -118,6 +136,7 @@ export async function importStatement(input: z.input<typeof importSchema>): Prom
   return run(async () => {
     const { userId } = await requireOpen();
     const { account, isNew, lines, balanceNow } = importSchema.parse(input);
+    if (lines.length > 5000) throw new Problem("That statement is too long. Try one covering a shorter time.");
     for (let i = 1; i < lines.length; i++) if (lines[i - 1].balance + lines[i].amount !== lines[i].balance) throw new Problem("This statement doesn't add up, so nothing was imported.");
     const now = today();
     const dates = lines.map((l) => l.date).sort();
@@ -183,7 +202,7 @@ export async function importStatement(input: z.input<typeof importSchema>): Prom
       const missing = balanceNow - (opening + net.rows[0].all);
       if (missing) {
         await q(
-          `insert into transactions (id, user_id, kind, amount, account_id, category, note, date, gap) values ($1,$2,$3,$4,$5,'Other','Not on statement',$6,true)`,
+          `insert into transactions (id, user_id, kind, amount, account_id, category, note, date, gap) values ($1,$2,$3,$4,$5,'Other','${GAP}',$6,true)`,
           [randomUUID(), userId, missing > 0 ? "received" : "spent", Math.abs(missing), account.id, gapDate(to, now)],
         );
       }
