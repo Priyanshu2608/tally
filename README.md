@@ -1,5 +1,7 @@
 # Tally
 
+Live at https://tally-rupee.vercel.app (new profiles need an invite code).
+
 A private money app, built as a Home Screen web app for iPhone. Many people can use one installation; each sees only their own data.
 
 ## Run it
