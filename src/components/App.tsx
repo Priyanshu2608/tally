@@ -3,14 +3,16 @@
 import { ArrowsLeftRight, CaretRight, ChartBar, FilePdf, Notebook, Plus, SunHorizon, Wallet, WarningCircle } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
-import { refreshMoney, removeAccount, removeTx, saveAccount, saveBudget, saveTx } from "@/lib/actions";
+import { orderCategories, refreshMoney, removeAccount, removeCategory, removeTx, saveAccount, saveBudget, saveCategory, saveTx } from "@/lib/actions";
 import { newId } from "@/lib/browser";
-import { accountRisk, balances, budgetStatus, byCategory, inr, monthOf, newestFirst, shiftMonth, showDate, today, totals } from "@/lib/calc";
+import { accountRisk, balances, budgetStatus, byCategory, findTransfers, fixedNames, inr, monthOf, newestFirst, shiftMonth, showDate, today, totals } from "@/lib/calc";
 import { monthTint } from "@/lib/notes";
-import type { Account, Result, Tx } from "@/lib/types";
+import type { Money } from "@/lib/db";
+import type { Account, Category, Result, Tx } from "@/lib/types";
 import { Dial } from "./Dial";
 import { AccountForm, BudgetForm, TxForm } from "./Forms";
-import { CategoryIcon } from "./icons";
+import { CategoryForm } from "./CategoryForm";
+import { CategoriesContext, CategoryIcon, useCategories } from "./icons";
 import { NoteCard } from "./NoteCard";
 import { QuickAdd, type QuickEntry } from "./QuickAdd";
 import { Rolling } from "./Rolling";
@@ -18,6 +20,7 @@ import { Saved, type Saving } from "./Saved";
 import { Sheet } from "./Sheet";
 import { Settings } from "./Settings";
 import { StatementSheet } from "./StatementSheet";
+import { TransfersSheet } from "./TransfersSheet";
 import { TxList } from "./TxList";
 import { useStayOpen } from "./useStayOpen";
 
@@ -34,11 +37,13 @@ type Open =
   | { kind: "account"; account: Account | null }
   | { kind: "card"; id: string }
   | { kind: "budget" }
+  | { kind: "transfers" }
+  | { kind: "edit-category"; category: Category | null; side: Category["kind"] }
   | { kind: "statement"; into?: string }
   | { kind: "category"; category: string; month: string }
   | null;
 type Toast = { id: number; text: string; undo?: () => void } | null;
-const OFFLINE: Result = { ok: false, error: "Couldn't save. Check your connection and try again." };
+const OFFLINE: Extract<Result, { ok: false }> = { ok: false, error: "Couldn't save. Check your connection and try again." };
 
 function Screen({ title, side, active, children }: { title: string; side?: ReactNode; active: boolean; children: ReactNode }) {
   const [scrolled, setScrolled] = useState(false);
@@ -52,11 +57,13 @@ function Screen({ title, side, active, children }: { title: string; side?: React
   );
 }
 
-export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; startDate: string; openAdd: boolean }) {
+export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; startDate: string; openAdd: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(props.name);
   const [lockAfter, setLockAfter] = useState(props.lockAfter);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<false | "root" | "categories">(false);
+  const [categories, setCategories] = useState(props.categories);
+  const [dismissed, setDismissed] = useState(props.dismissed);
   const [accounts, setAccounts] = useState(props.accounts);
   const [txs, setTxs] = useState(props.txs);
   const [budget, setBudget] = useState(props.budget);
@@ -68,20 +75,25 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   const [toast, setToast] = useState<Toast>(null);
   const toastId = useRef(0);
 
+  function take(m: Money) {
+    setAccounts(m.accounts);
+    setTxs(m.txs);
+    setBudget(m.budget);
+    setCategories(m.categories);
+    setDismissed(m.dismissed);
+  }
   // Coming back to the app: move to the right day, and pick up changes made on another device.
   const pending = useRef(0);
   const covered = useStayOpen(lockAfter, async () => {
     setNow(today());
     const r = pending.current ? null : await refreshMoney().catch(() => null);
     if (!r?.ok || pending.current) return;
-    setAccounts(r.accounts);
-    setTxs(r.txs);
-    setBudget(r.budget);
+    take(r);
   });
   /** Every save goes through here, so a locked session shows the lock screen instead of an error. */
-  async function send(work: () => Promise<Result>): Promise<Result> {
+  async function send<T extends object>(work: () => Promise<Result<T>>): Promise<Result<T>> {
     pending.current++;
-    const r = await work().catch(() => OFFLINE);
+    const r = await work().catch(() => OFFLINE as Result<T>);
     pending.current--;
     if (!r.ok && r.locked) router.refresh();
     return r;
@@ -94,6 +106,8 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     return () => clearTimeout(t);
   }, [toast]);
 
+  const fixed = useMemo(() => fixedNames(categories), [categories]);
+  const pairs = useMemo(() => findTransfers(txs, dismissed), [txs, dismissed]);
   const sorted = useMemo(() => [...txs].sort(newestFirst), [txs]);
   const balance = useMemo(() => balances(accounts, txs), [accounts, txs]);
   const close = useCallback(() => setOpen(null), []);
@@ -126,10 +140,13 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     const show = { amount: e.amount, line: `${e.category}, ${accounts.find((a) => a.id === e.accountId)?.name}`, x: from.x - app.left, y: from.y - app.top };
     const paid = accounts.find((a) => a.id === e.accountId);
     const left = (balance.get(e.accountId) ?? 0) - e.amount;
-    const over = budget !== null && monthOf(e.date) === monthOf(now) && e.kind === "spent" ? budgetStatus([...txs, tx], budget, now) : null;
+    const over = budget !== null && monthOf(e.date) === monthOf(now) && e.kind === "spent" ? budgetStatus([...txs, tx], budget, now, fixed) : null;
+    const limited = categories.find((c) => c.kind === "spent" && c.name === e.category && c.budget !== null);
+    const inCategory = limited && e.kind === "spent" && monthOf(e.date) === monthOf(now) ? budgetStatus([...txs, tx].filter((t) => t.category === e.category), limited.budget!, now, []) : null;
     const breach = e.kind !== "spent" ? null
       : paid && paid.min !== null && left < paid.min ? `${paid.name} is now ${inr(paid.min - left)} under your limit`
-      : over && over.left < 0 ? `You’re now ${inr(-over.left)} over this month’s budget` : null;
+      : over && over.left < 0 ? `You’re now ${inr(-over.left)} over this month’s budget`
+      : inCategory && inCategory.left < 0 ? `${e.category} is now ${inr(-inCategory.left)} over its budget` : null;
     setToast(null);
     setSaving({ ...show, state: "saving" });
     // The sheet stays underneath, so nothing typed is lost if saving fails.
@@ -160,6 +177,22 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     }
     return r;
   }
+  async function putCategory(work: () => Promise<Result<{ money: Money }>>): Promise<Result> {
+    const r = await send(work);
+    if (r.ok) {
+      take(r.money);
+      close();
+    }
+    return r;
+  }
+  async function putOrder(list: Category[]) {
+    const before = categories;
+    setCategories([...list, ...categories.filter((c) => c.kind !== list[0].kind)]);
+    const r = await send(() => orderCategories(list.map((c) => c.id)));
+    if (r.ok) return;
+    setCategories(before);
+    say(r.error);
+  }
   async function putBudget(value: number | null) {
     const r = await send(() => saveBudget(value));
     if (!r.ok) return say(r.error);
@@ -183,21 +216,22 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
 
   const opened = open?.kind === "card" ? accounts.find((a) => a.id === open.id) : undefined;
   const openedTxs = opened ? sorted.filter((t) => t.accountId === opened.id || t.toAccountId === opened.id) : [];
-  const me = <button className="avatar" aria-label="Settings" onClick={() => setSettings(true)}>{[...name][0]?.toUpperCase()}</button>;
+  const me = <button className="avatar" aria-label="Settings" onClick={() => setSettings("root")}>{[...name][0]?.toUpperCase()}</button>;
   const list = { accounts, now, onOpen: openTx, onDelete: deleteTx };
   const tabIndex = TABS.findIndex((t) => t.id === tab);
 
   return (
+    <CategoriesContext value={categories}>
     <div className={`app${open ? " behind" : ""}`} style={monthTint(now)}>
-      <div className="stage" inert={open !== null || settings}>
+      <div className="stage" inert={open !== null || settings !== false}>
         <Screen title={showDate(now, { month: "long" })} side={<><p>{showDate(now, { weekday: "short", day: "numeric", month: "short" })}</p>{me}</>} active={tab === "today"}>
-          {welcome || <Today balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
+          {welcome || <Today fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => setTab("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
         </Screen>
         <Screen title="Ledger" side={me} active={tab === "ledger"}>
           {welcome || <Ledger txs={sorted} list={list} />}
         </Screen>
         <Screen title="Insights" side={me} active={tab === "insights"}>
-          {welcome || <Insights txs={sorted} now={now} onCategory={(category, month) => setOpen({ kind: "category", category, month })} />}
+          {welcome || <Insights onEdit={() => setSettings("categories")} txs={sorted} now={now} onCategory={(category, month) => setOpen({ kind: "category", category, month })} />}
         </Screen>
         <Screen title="Accounts" active={tab === "accounts"} side={<>{accounts.length > 0 && <button className="round" aria-label="Add account" onClick={() => setOpen({ kind: "account", account: null })}><Plus size={20} weight="bold" /></button>}{me}</>}>
           {welcome}
@@ -219,7 +253,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       </div>
 
       {settings && (
-        <Settings name={name} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
+        <Settings start={settings === "categories" ? "categories" : null} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} name={name} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
           onName={setName} onLockAfter={setLockAfter} onAccount={(account) => setOpen({ kind: "account", account })} onBudget={() => setOpen({ kind: "budget" })} onStatement={() => setOpen({ kind: "statement" })} say={say} onClose={() => setSettings(false)} />
       )}
       {open?.kind === "add" && <QuickAdd accounts={accounts} balance={balance} now={now} lastAccountId={lastUsed} onSave={quickSave} onTransfer={newTransfer} onClose={close} />}
@@ -230,7 +264,12 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       )}
       {open?.kind === "account" && <AccountForm account={open.account} fresh={!txs.some((t) => t.accountId === open.account?.id || t.toAccountId === open.account?.id)} onSave={putAccount} onDelete={dropAccount} onClose={close} />}
       {open?.kind === "statement" && (
-        <StatementSheet accounts={accounts} txs={txs} into={open.into} onClose={close} onLocked={() => router.refresh()} onMoney={(m) => { setAccounts(m.accounts); setTxs(m.txs); setBudget(m.budget); }} />
+        <StatementSheet accounts={accounts} txs={txs} into={open.into} onClose={close} onLocked={() => router.refresh()} onMoney={take} onTransfers={{ count: pairs.length, open: () => setOpen({ kind: "transfers" }) }} />
+      )}
+      {open?.kind === "transfers" && <TransfersSheet pairs={pairs} accounts={accounts} send={send} onMoney={take} onClose={close} />}
+      {open?.kind === "edit-category" && (
+        <CategoryForm category={open.category} kind={open.side} used={txs.filter((t) => t.kind === open.side && t.category === open.category?.name).length} onClose={close}
+          onSave={(c) => putCategory(() => saveCategory(c))} onDelete={(c) => putCategory(() => removeCategory(c.id))} />
       )}
       {open?.kind === "budget" && <BudgetForm budget={budget} onSave={putBudget} onClose={close} />}
       {open?.kind === "card" && opened && (
@@ -259,12 +298,13 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
         )}
       </div>
     </div>
+    </CategoriesContext>
   );
 }
 
 type ListProps = { accounts: Account[]; now: string; onOpen: (t: Tx) => void; onDelete: (t: Tx) => void };
 
-function Today({ txs, balance, budget, list, onAccount, onBudget, onAll }: { balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
+function Today({ txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const { now } = list;
   const day = picked && monthOf(picked) === monthOf(now) && picked <= now ? picked : null;
@@ -272,8 +312,9 @@ function Today({ txs, balance, budget, list, onAccount, onBudget, onAll }: { bal
   return (
     <>
       <Dial txs={txs} now={now} selected={day} onSelect={setPicked} />
-      {!day && <Risks txs={txs} list={list} balance={balance} onAccount={onAccount} />}
-      {!day && <Budget txs={txs} budget={budget} now={now} onOpen={onBudget} />}
+      {!day && <Risks txs={txs} list={list} fixed={fixed} balance={balance} onAccount={onAccount} onInsights={onInsights} />}
+      {!day && transfers > 0 && <button className="risk calm" onClick={onTransfers}><ArrowsLeftRight size={24} weight="bold" aria-hidden /><span><b>{transfers === 1 ? "Is this a transfer?" : `Are these ${transfers} transfers?`}</b>Money you move between your own accounts isn’t spending.</span></button>}
+      {!day && <Budget fixed={fixed} txs={txs} budget={budget} now={now} onOpen={onBudget} />}
       {shown.length > 0 && <TxList {...list} txs={shown} />}
       {!shown.length && <p className="quiet centre">{day ? "Nothing recorded this day." : "Tap + to add your first entry."}</p>}
       {day ? <button className="link" onClick={() => setPicked(null)}>Back to the whole month</button> : txs.length > 8 && <button className="link" onClick={onAll}>See all entries</button>}
@@ -281,9 +322,15 @@ function Today({ txs, balance, budget, list, onAccount, onBudget, onAll }: { bal
   );
 }
 
-function Risks({ txs, list, balance, onAccount }: { txs: Tx[]; list: ListProps; balance: Map<string, number>; onAccount: (id: string) => void }) {
-  return list.accounts.map((a) => {
-    const r = accountRisk(a, balance.get(a.id) ?? 0, txs, list.now);
+function Risks({ txs, list, fixed, balance, onAccount, onInsights }: { fixed: string[]; onInsights: () => void; txs: Tx[]; list: ListProps; balance: Map<string, number>; onAccount: (id: string) => void }) {
+  const categories = useCategories();
+  const tight = categories.flatMap((c) => {
+    if (c.budget === null || c.kind !== "spent") return [];
+    const s = budgetStatus(txs.filter((t) => t.category === c.name), c.budget, list.now, c.fixed ? [c.name] : []);
+    return s.left < 0 || s.runsOut ? [{ c, s }] : [];
+  }).sort((a, b) => a.s.left - b.s.left);
+  const low = list.accounts.map((a) => {
+    const r = accountRisk(a, balance.get(a.id) ?? 0, txs, list.now, fixed);
     return r && (
       <button key={a.id} className="risk" onClick={() => onAccount(a.id)}>
         <WarningCircle size={26} weight="fill" aria-hidden />
@@ -291,11 +338,25 @@ function Risks({ txs, list, balance, onAccount }: { txs: Tx[]; list: ListProps; 
       </button>
     );
   });
+  return (
+    <>
+      {low}
+      {tight.length > 0 && (
+        <button className="risk" onClick={onInsights}>
+          <WarningCircle size={26} weight="fill" aria-hidden />
+          <span>
+            <b>{tight[0].s.left < 0 ? `${tight[0].c.name} is ${inr(-tight[0].s.left)} over its budget` : `${tight[0].c.name} may run out on ${showDate(tight[0].s.runsOut!, { day: "numeric", month: "long" })}`}</b>
+            {tight.length > 1 ? `Also close: ${tight.slice(1, 4).map((t) => t.c.name).join(", ")}.` : `Its budget is ${inr(tight[0].c.budget!)} a month.`}
+          </span>
+        </button>
+      )}
+    </>
+  );
 }
 
-function Budget({ txs, budget, now, onOpen }: { txs: Tx[]; budget: number | null; now: string; onOpen: () => void }) {
+function Budget({ fixed, txs, budget, now, onOpen }: { fixed: string[]; txs: Tx[]; budget: number | null; now: string; onOpen: () => void }) {
   if (budget === null) return <button className="budget bare" onClick={onOpen}><b>Set a monthly budget</b><CaretRight size={16} weight="bold" aria-hidden /></button>;
-  const s = budgetStatus(txs, budget, now);
+  const s = budgetStatus(txs, budget, now, fixed);
   const warn = s.left <= 0 || s.runsOut !== null;
   const line = s.left < 0 ? `You’ve passed your ${inr(budget)} budget.`
     : s.left === 0 ? `You’ve used all of your ${inr(budget)} budget.`
@@ -349,7 +410,7 @@ function Ledger({ txs, list }: { txs: Tx[]; list: ListProps }) {
   );
 }
 
-function Insights({ txs, now, onCategory }: { txs: Tx[]; now: string; onCategory: (c: string, month: string) => void }) {
+function Insights({ txs, now, onCategory, onEdit }: { onEdit: () => void; txs: Tx[]; now: string; onCategory: (c: string, month: string) => void }) {
   const current = monthOf(now);
   const [picked, setPicked] = useState(current);
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(current, i - 5));
@@ -360,6 +421,7 @@ function Insights({ txs, now, onCategory }: { txs: Tx[]; now: string; onCategory
   const day = Number(now.slice(8));
   const rows = byCategory(txs, month, month === current ? day : 31);
   const top = Math.max(1, ...rows.flatMap((r) => [r.now, r.before]));
+  const limits = new Map(useCategories().flatMap((c) => (c.kind === "spent" && c.budget !== null ? [[c.name, c.budget] as const] : [])));
   const prev = shiftMonth(month, -1);
   const before = month === current ? `${day > 1 ? "1–" : ""}${day} ${showDate(prev, { month: "short" })}` : showDate(prev, { month: "long" });
   return (
@@ -384,16 +446,18 @@ function Insights({ txs, now, onCategory }: { txs: Tx[]; now: string; onCategory
           {rows.map((r) => (
             <li key={r.category}>
               <button className="row" disabled={!r.now} onClick={() => onCategory(r.category, month)} aria-label={`${r.category}, ${inr(r.now)}. ${before}: ${inr(r.before)}`}>
-                <span className="disc"><CategoryIcon name={r.category} size={20} /></span>
+                <span className="disc"><CategoryIcon name={r.category} kind="spent" size={20} /></span>
                 <span className="bar-body">
                   <span className="bar-text"><b>{r.category}</b><span>{inr(r.now)}</span></span>
                   <span className="bar"><i style={{ width: `${(r.now / top) * 100}%` }} />{r.before > 0 && <em style={{ left: `${(r.before / top) * 100}%` }} />}</span>
+                  {limits.has(r.category) && <small className={r.now > limits.get(r.category)! ? "over" : undefined}>{r.now > limits.get(r.category)! ? `${inr(r.now - limits.get(r.category)!)} over` : `${inr(limits.get(r.category)! - r.now)} left`} of {inr(limits.get(r.category)!)}</small>}
                 </span>
               </button>
             </li>
           ))}
         </ul>
       ) : <p className="quiet">No spending this month.</p>}
+      <button className="link" onClick={onEdit}>Edit categories and budgets</button>
     </div>
   );
 }

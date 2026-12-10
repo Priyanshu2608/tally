@@ -1,4 +1,4 @@
-import type { Account, Tx } from "./types";
+import type { Account, Category, Tx } from "./types";
 
 const whole = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 const exact = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -97,10 +97,10 @@ export function byCategory(txs: Tx[], month: string, upTo = 31) {
   return [...rows].map(([category, r]) => ({ category, ...r })).sort((a, b) => b.now - a.now || b.before - a.before);
 }
 
-/** Rent and bills come once a month, so they count against the budget but not towards the daily pace. */
-const FIXED = ["Rent", "Bills"];
+/** Categories paid about once a month. They count against the budget but not towards the daily pace. */
+export const fixedNames = (categories: Category[]) => categories.filter((c) => c.fixed && c.kind === "spent").map((c) => c.name);
 
-export function budgetStatus(txs: Tx[], budget: number, now: string) {
+export function budgetStatus(txs: Tx[], budget: number, now: string, fixed: string[]) {
   const month = monthOf(now);
   const day = Number(now.slice(8));
   const last = daysIn(month);
@@ -109,7 +109,7 @@ export function budgetStatus(txs: Tx[], budget: number, now: string) {
   for (const t of txs) {
     if (t.kind !== "spent" || monthOf(t.date) !== month || t.date > now) continue;
     spent += t.amount;
-    if (!FIXED.includes(t.category ?? "")) everyday += t.amount;
+    if (!fixed.includes(t.category ?? "")) everyday += t.amount;
   }
   const left = budget - spent;
   const daysLeft = last - day + 1;
@@ -126,15 +126,41 @@ export function shiftDay(date: string, by: number): string {
 }
 
 /** Warns when an account is under its limit, or will be within ten days at the pace of the last two weeks. */
-export function accountRisk(a: Account, balance: number, txs: Tx[], now: string): { below: number } | { on: string } | null {
+export function accountRisk(a: Account, balance: number, txs: Tx[], now: string, fixed: string[]): { below: number } | { on: string } | null {
   if (a.min === null) return null;
   if (balance < a.min) return { below: a.min - balance };
   const since = shiftDay(now, -13);
-  const recent = txs.filter((t) => t.kind === "spent" && t.accountId === a.id && t.date >= since && t.date <= now && !FIXED.includes(t.category ?? ""));
+  const recent = txs.filter((t) => t.kind === "spent" && t.accountId === a.id && t.date >= since && t.date <= now && !fixed.includes(t.category ?? ""));
   if (new Set(recent.map((t) => t.date)).size < 3) return null;
   const perDay = recent.reduce((sum, t) => sum + t.amount, 0) / 14;
   const days = Math.floor((balance - a.min) / perDay) + 1;
   return days <= 10 ? { on: shiftDay(now, days) } : null;
+}
+
+export type Pair = { out: Tx; in: Tx };
+export const pairKey = (out: string, into: string) => `${out}:${into}`;
+
+/**
+ * Money leaving one of your accounts and the same amount reaching another within three days is probably a transfer.
+ * It is only ever suggested: paying a friend ₹500 and being paid ₹500 looks exactly the same.
+ */
+export function findTransfers(txs: Tx[], dismissed: string[]): Pair[] {
+  const no = new Set(dismissed);
+  const real = (t: Tx) => t.note !== "Not on statement";
+  const arrivals = new Map<number, Tx[]>();
+  for (const t of txs) if (t.kind === "received" && real(t) && !["Salary", "Refund", "Interest"].includes(t.category ?? "")) arrivals.set(t.amount, [...(arrivals.get(t.amount) ?? []), t]);
+  const gap = (p: Pair) => Math.abs(Date.parse(p.out.date) - Date.parse(p.in.date)) / 864e5;
+  const pairs = txs
+    .filter((t) => t.kind === "spent" && real(t))
+    .flatMap((out) => (arrivals.get(out.amount) ?? []).filter((t) => t.accountId !== out.accountId && !no.has(pairKey(out.id, t.id))).map((t) => ({ out, in: t })))
+    .filter((p) => gap(p) <= 3)
+    .sort((a, b) => gap(a) - gap(b) || b.out.date.localeCompare(a.out.date));
+  const used = new Set<string>();
+  return pairs.filter((p) => {
+    if (used.has(p.out.id) || used.has(p.in.id)) return false;
+    used.add(p.out.id).add(p.in.id);
+    return true;
+  });
 }
 
 export function dayName(date: string, now: string): string {

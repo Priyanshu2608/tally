@@ -7,7 +7,7 @@ import { db, loadMoney, type Money } from "./db";
 import { shiftDay, today } from "./calc";
 import { run } from "./run";
 import { gapDate, lineKey, matchLines } from "./statement";
-import { INCOME_CATEGORIES, SPEND_CATEGORIES, type Account, type Result, type Tx } from "./types";
+import { OTHER, type Account, type Category, type Result, type Tx } from "./types";
 
 const MAX = 99_999_999_999;
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => {
@@ -31,7 +31,7 @@ const txSchema = z
     amount: z.number().int().positive().max(MAX),
     accountId: z.uuid(),
     toAccountId: z.uuid().nullable(),
-    category: z.string().nullable(),
+    category: z.string().max(30).nullable(),
     note: z.string().trim().max(140).nullable(),
     date,
     createdAt: z.iso.datetime(),
@@ -39,7 +39,7 @@ const txSchema = z
   .refine((t) =>
     t.kind === "transfer"
       ? t.toAccountId !== null && t.toAccountId !== t.accountId && t.category === null
-      : t.toAccountId === null && t.category !== null && (t.kind === "spent" ? SPEND_CATEGORIES : INCOME_CATEGORIES).includes(t.category),
+      : t.toAccountId === null && t.category !== null,
   );
 
 export async function saveAccount(input: Account): Promise<Result> {
@@ -153,11 +153,11 @@ export async function importStatement(input: z.input<typeof importSchema>): Prom
         [userId],
       );
       const habit = new Map(habits.rows.map((h) => [`${h.kind}:${h.note}`, h.category]));
+      const mineNow = new Set((await q<{ key: string }>(`select kind || ':' || name as key from categories where user_id = $1`, [userId])).rows.map((r) => r.key));
       const rows = fresh.map((l, i) => {
         const kind = l.amount > 0 ? "received" : "spent";
-        const allowed = kind === "spent" ? SPEND_CATEGORIES : INCOME_CATEGORIES;
         const category = habit.get(`${kind}:${l.note.toLowerCase()}`) ?? l.category;
-        return { id: pairs.get(i) ?? randomUUID(), add: !pairs.has(i), key: lineKey(l), kind, amount: Math.abs(l.amount), category: allowed.includes(category) ? category : "Other", note: l.note, date: l.date, n: i };
+        return { id: pairs.get(i) ?? randomUUID(), add: !pairs.has(i), key: lineKey(l), kind, amount: Math.abs(l.amount), category: mineNow.has(`${kind}:${category}`) ? category : OTHER, note: l.note, date: l.date, n: i };
       });
       await q(
         `insert into transactions (id, user_id, kind, amount, account_id, category, note, date, created_at)
@@ -172,7 +172,8 @@ export async function importStatement(input: z.input<typeof importSchema>): Prom
 
       // Starting balance: whatever makes the account equal the bank's closing balance on the last day.
       const net = await q<{ upto: number; all: number }>(
-        `with m as (select t.date, case when t.kind = 'received' or t.to_account_id = $2 then t.amount else -t.amount end as v
+        // A transfer has one date here, but each bank may book its side on a different day, so the statement's own date wins.
+        `with m as (select coalesce((select split_part(s.key, '|', 1)::date from statement_lines s where s.tx_id = t.id and s.account_id = $2), t.date) as date, case when t.kind = 'received' or t.to_account_id = $2 then t.amount else -t.amount end as v
                     from transactions t where t.user_id = $1 and (t.account_id = $2 or t.to_account_id = $2))
          select coalesce(sum(v) filter (where date <= $3), 0)::float8 as upto, coalesce(sum(v), 0)::float8 as all from m`,
         [userId, account.id, to],
@@ -191,6 +192,99 @@ export async function importStatement(input: z.input<typeof importSchema>): Prom
       return { added: rows.filter((r) => r.add).length, matched: pairs.size, repeated: lines.length - fresh.length, extra: inside.filter((id) => !used.has(id)).length };
     });
     return { ...counts, money: await loadMoney(userId) };
+  });
+}
+
+const pairsSchema = z.array(z.object({ out: z.uuid(), in: z.uuid() })).min(1).max(500);
+
+/** Turns a matching "spent" and "received" into one transfer. Both statement lines stay attached, so re-uploading adds nothing. */
+export async function joinTransfers(input: { out: string; in: string }[]): Promise<Result<{ money: Money }>> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    const pairs = pairsSchema.parse(input);
+    await (await db()).tx(async (q) => {
+      for (const p of pairs) {
+        const { rows } = await q(
+          `select 1 from transactions o join transactions i on i.user_id = o.user_id and i.amount = o.amount and i.account_id <> o.account_id
+           where o.user_id = $1 and o.id = $2 and i.id = $3 and o.kind = 'spent' and i.kind = 'received' for update`,
+          [userId, p.out, p.in],
+        );
+        if (!rows.length) throw new Problem("Those entries have changed. Close this and try again.");
+        await q(`update transactions set kind = 'transfer', category = null, to_account_id = (select account_id from transactions where id = $3 and user_id = $1) where id = $2 and user_id = $1`, [userId, p.out, p.in]);
+        await q(`update statement_lines set tx_id = $2 where tx_id = $3 and user_id = $1`, [userId, p.out, p.in]);
+        await q(`delete from transactions where id = $2 and user_id = $1`, [userId, p.in]);
+      }
+    });
+    return { money: await loadMoney(userId) };
+  });
+}
+
+export async function keepSeparate(input: { out: string; in: string }[]): Promise<Result<{ money: Money }>> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    await (await db()).query(
+      `insert into not_transfers (user_id, out_id, in_id)
+       select $1, o.id, i.id from jsonb_to_recordset($2::jsonb) as p("out" uuid, "in" uuid)
+       join transactions o on o.id = p."out" and o.user_id = $1 join transactions i on i.id = p."in" and i.user_id = $1
+       on conflict do nothing`,
+      [userId, JSON.stringify(pairsSchema.parse(input))],
+    );
+    return { money: await loadMoney(userId) };
+  });
+}
+
+const categorySchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(["spent", "received"]),
+  name: z.string().trim().min(1).max(20),
+  icon: z.string().regex(/^[a-z]{2,12}$/),
+  budget: z.number().int().positive().max(MAX).nullable(),
+  fixed: z.boolean(),
+});
+
+export async function saveCategory(input: Category): Promise<Result<{ money: Money }>> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    const c = categorySchema.parse(input);
+    const spent = c.kind === "spent";
+    await (await db()).tx(async (q) => {
+      await q(`select id from users where id = $1 for update`, [userId]);
+      const all = (await q<{ id: string; name: string; kind: string }>(`select id, name, kind from categories where user_id = $1`, [userId])).rows;
+      const old = all.find((x) => x.id === c.id);
+      if (all.some((x) => x.id !== c.id && x.kind === c.kind && x.name.toLowerCase() === c.name.toLowerCase())) throw new Problem("You already have a category with that name.");
+      if (old?.name === OTHER && c.name !== OTHER) throw new Problem("“Other” can't be renamed.");
+      if (!old && all.length >= 80) throw new Problem("That's the most categories you can have.");
+      const { rows } = await q(
+        `insert into categories (id, user_id, kind, name, icon, budget, fixed, position)
+         values ($1,$2,$3,$4,$5,$6,$7,(select coalesce(max(position), 0) + 1 from categories where user_id = $2))
+         on conflict (id) do update set name = $4, icon = $5, budget = $6, fixed = $7 where categories.user_id = $2 and categories.kind = $3 returning id`,
+        [c.id, userId, c.kind, c.name, c.icon, spent ? c.budget : null, spent && c.fixed],
+      );
+      if (!rows.length) throw new Problem("Couldn't save that category.");
+    });
+    return { money: await loadMoney(userId) };
+  });
+}
+
+/** Its entries are kept and move to Other. */
+export async function removeCategory(id: string): Promise<Result<{ money: Money }>> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    await (await db()).tx(async (q) => {
+      const { rows } = await q<{ name: string; kind: string }>(`select name, kind from categories where id = $1 and user_id = $2 for update`, [z.uuid().parse(id), userId]);
+      if (!rows[0]) return;
+      if (rows[0].name === OTHER) throw new Problem("“Other” can't be deleted.");
+      await q(`update transactions set category = $4 where user_id = $1 and kind = $2 and category = $3`, [userId, rows[0].kind, rows[0].name, OTHER]);
+      await q(`delete from categories where id = $1 and user_id = $2`, [id, userId]);
+    });
+    return { money: await loadMoney(userId) };
+  });
+}
+
+export async function orderCategories(ids: string[]): Promise<Result> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    await (await db()).query(`update categories c set position = o.n from unnest($2::uuid[]) with ordinality as o(id, n) where c.id = o.id and c.user_id = $1`, [userId, z.array(z.uuid()).max(100).parse(ids)]);
   });
 }
 

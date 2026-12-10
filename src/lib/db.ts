@@ -1,7 +1,7 @@
 import "server-only";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import type { Account, Tx } from "./types";
+import { STARTERS, type Account, type Category, type Tx } from "./types";
 
 export type Query = <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>;
 type Db = { query: Query; tx: <T>(work: (q: Query) => Promise<T>) => Promise<T> };
@@ -78,6 +78,14 @@ const SCHEMA = `
   create index if not exists transactions_user_date on transactions (user_id, date desc);
 `;
 
+const starterRows = STARTERS.map((c, i) => `('${c.kind}','${c.name}','${c.icon}',${c.fixed},${i})`).join(",");
+/** Gives the starting categories to everyone who has none: new people, and anyone who joined before categories could be changed. */
+export const SEED_CATEGORIES = `
+  insert into categories (id, user_id, kind, name, icon, fixed, position)
+  select gen_random_uuid(), u.id, c.kind, c.name, c.icon, c.fixed, c.position
+  from users u cross join (values ${starterRows}) as c(kind, name, icon, fixed, position)
+  where not exists (select 1 from categories x where x.user_id = u.id)`;
+
 /** Added later. Safe to run on every start, and on databases that already hold data. */
 const UPDATES = `
   alter table accounts add column if not exists min_balance bigint;
@@ -91,6 +99,30 @@ const UPDATES = `
     foreign key (user_id, account_id) references accounts (user_id, id) on delete cascade
   );
   create index if not exists statement_lines_tx on statement_lines (tx_id);
+  create table if not exists categories (
+    id uuid primary key,
+    user_id uuid not null references users(id) on delete cascade,
+    kind text not null check (kind in ('spent','received')),
+    name text not null,
+    icon text not null,
+    budget bigint check (budget > 0),
+    fixed boolean not null default false,
+    position int not null,
+    unique (user_id, kind, name)
+  );
+  create unique index if not exists categories_name on categories (user_id, kind, lower(name));
+  ${SEED_CATEGORIES};
+  do $$ begin
+    if not exists (select 1 from pg_constraint where conname = 'transactions_category') then
+      alter table transactions add constraint transactions_category foreign key (user_id, kind, category) references categories (user_id, kind, name) on update cascade;
+    end if;
+  end $$;
+  create table if not exists not_transfers (
+    user_id uuid not null references users(id) on delete cascade,
+    out_id uuid not null references transactions(id) on delete cascade,
+    in_id uuid not null references transactions(id) on delete cascade,
+    primary key (out_id, in_id)
+  );
 `;
 
 const store = globalThis as unknown as { tallyDb?: Promise<Db> };
@@ -114,7 +146,7 @@ async function hosted(url: string): Promise<Db> {
     }
   };
   // The lock stops two servers starting at once from creating the tables twice.
-  if (!(await pool.query(`select to_regclass('public.statement_lines') as t`)).rows[0].t) {
+  if (!(await pool.query(`select to_regclass('public.not_transfers') as t`)).rows[0].t) {
     await tx(async (q) => {
       await q(`select pg_advisory_xact_lock(7203115)`);
       await q(SCHEMA);
@@ -148,11 +180,11 @@ export function db(): Promise<Db> {
   return store.tallyDb;
 }
 
-export type Money = { accounts: Account[]; txs: Tx[]; budget: number | null };
+export type Money = { accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[] };
 
 export async function loadMoney(userId: string): Promise<Money> {
   const { query } = await db();
-  const [a, t, u] = await Promise.all([
+  const [a, t, u, c, n] = await Promise.all([
     query<Account>(`select id, name, type, last4, opening::float8 as opening, min_balance::float8 as min from accounts where user_id = $1 order by created_at, id`, [userId]),
     query<Tx>(
       `select id, kind, amount::float8 as amount, account_id as "accountId", to_account_id as "toAccountId", category, note,
@@ -161,6 +193,8 @@ export async function loadMoney(userId: string): Promise<Money> {
       [userId],
     ),
     query<{ budget: number | null }>(`select budget::float8 as budget from users where id = $1`, [userId]),
+    query<Category>(`select id, kind, name, icon, budget::float8 as budget, fixed from categories where user_id = $1 order by position, name`, [userId]),
+    query<{ key: string }>(`select out_id || ':' || in_id as key from not_transfers where user_id = $1`, [userId]),
   ]);
-  return { accounts: a.rows, txs: t.rows, budget: u.rows[0]?.budget ?? null };
+  return { accounts: a.rows, txs: t.rows, budget: u.rows[0]?.budget ?? null, categories: c.rows, dismissed: n.rows.map((r) => r.key) };
 }

@@ -1,22 +1,36 @@
 "use client";
 
 import {
-  ArrowsLeftRight, Bag, Bank, Basket, Coins, CreditCard, DotsThree, ForkKnife, HandCoins, Heartbeat, House, Lightning, Money, Percent, Taxi, Ticket, Wallet, ArrowUUpLeft, type Icon,
+  Airplane, ArrowsLeftRight, ArrowUUpLeft, Baby, Bag, Bank, Barbell, Basket, BeerStein, Bicycle, BookOpen, Briefcase, Bus, Car, Coffee, Coins, CreditCard, Desktop, DeviceMobile, DotsThree, Drop, FilmSlate, Flower,
+  ForkKnife, GameController, GasPump, Gift, GraduationCap, HandCoins, HandsPraying, Heartbeat, House, Lightning, Money, MusicNotes, PawPrint, Percent, PiggyBank, Pill, Scissors, ShieldCheck, Star, Storefront, TShirt, Taxi, Ticket, Train, TrendUp,
+  Users, Wallet, WifiHigh, Wrench, type Icon,
 } from "@phosphor-icons/react";
-import type { AccountType, Tx } from "@/lib/types";
+import { createContext, useContext } from "react";
+import { OTHER, type AccountType, type Category, type Tx } from "@/lib/types";
 
-const CATEGORY: Record<string, Icon> = {
-  Food: ForkKnife, Groceries: Basket, Travel: Taxi, Shopping: Bag, Bills: Lightning, Health: Heartbeat, Fun: Ticket, Rent: House,
-  Salary: Money, Refund: ArrowUUpLeft, "From someone": HandCoins, Interest: Percent, Other: DotsThree,
+/** Keys are stored in the database, so they must never change meaning. */
+const ICONS: Record<string, Icon> = {
+  fork: ForkKnife, basket: Basket, taxi: Taxi, bag: Bag, bolt: Lightning, heart: Heartbeat, ticket: Ticket, house: House, coffee: Coffee, beer: BeerStein, shirt: TShirt, store: Storefront,
+  car: Car, bus: Bus, train: Train, bicycle: Bicycle, plane: Airplane, fuel: GasPump, phone: DeviceMobile, wifi: WifiHigh, water: Drop, tools: Wrench, desktop: Desktop,
+  pill: Pill, gym: Barbell, scissors: Scissors, film: FilmSlate, game: GameController, music: MusicNotes, book: BookOpen, study: GraduationCap, baby: Baby, pet: PawPrint, gift: Gift, flower: Flower,
+  pray: HandsPraying, shield: ShieldCheck, people: Users, star: Star, money: Money, work: Briefcase, hand: HandCoins, percent: Percent, growth: TrendUp, pig: PiggyBank, return: ArrowUUpLeft, dots: DotsThree,
 };
+export const ICON_KEYS = Object.keys(ICONS).filter((k) => k !== "dots");
 const ACCOUNT: Record<AccountType, Icon> = { bank: Bank, card: CreditCard, wallet: Wallet, cash: Coins };
 
-export function CategoryIcon({ name, size = 22 }: { name: string | null; size?: number }) {
-  const I = CATEGORY[name ?? ""] ?? DotsThree;
+export const CategoriesContext = createContext<Category[]>([]);
+export const useCategories = () => useContext(CategoriesContext);
+
+export function Glyph({ icon, size = 22 }: { icon: string; size?: number }) {
+  const I = ICONS[icon] ?? DotsThree;
   return <I size={size} weight={I === DotsThree ? "bold" : "fill"} aria-hidden />;
 }
+export function CategoryIcon({ name, kind, size }: { name: string | null; kind: Category["kind"]; size?: number }) {
+  const all = useCategories();
+  return <Glyph icon={all.find((c) => c.kind === kind && c.name === (name ?? OTHER))?.icon ?? "dots"} size={size} />;
+}
 export function TxIcon({ tx }: { tx: Tx }) {
-  return tx.kind === "transfer" ? <ArrowsLeftRight size={20} weight="bold" aria-hidden /> : <CategoryIcon name={tx.category} size={20} />;
+  return tx.kind === "transfer" ? <ArrowsLeftRight size={20} weight="bold" aria-hidden /> : <CategoryIcon name={tx.category} kind={tx.kind} size={20} />;
 }
 export function AccountIcon({ type, size = 20 }: { type: AccountType; size?: number }) {
   const I = ACCOUNT[type];

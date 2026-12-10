@@ -18,7 +18,7 @@ const entries = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
 type Done = { added: number; matched: number; repeated: number; extra: number };
 
 /** Choose a PDF, unlock it if needed, check the totals, add everything. `into` skips guessing the account. */
-export function StatementSheet({ accounts, txs, into, onMoney, onLocked, onClose }: { accounts: Account[]; txs: Tx[]; into?: string; onMoney: (m: Money) => void; onLocked: () => void; onClose: () => void }) {
+export function StatementSheet({ accounts, txs, into, onMoney, onLocked, onTransfers, onClose }: { onTransfers?: { count: number; open: () => void }; accounts: Account[]; txs: Tx[]; into?: string; onMoney: (m: Money) => void; onLocked: () => void; onClose: () => void }) {
   const picker = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [password, setPassword] = useState("");
@@ -96,6 +96,7 @@ export function StatementSheet({ accounts, txs, into, onMoney, onLocked, onClose
           {done.matched > 0 && <p>{entries(done.matched)} you’d already added {done.matched === 1 ? "was" : "were"} matched, not repeated.</p>}
           {done.repeated > 0 && <p>{entries(done.repeated)} {done.repeated === 1 ? "was" : "were"} already here from an earlier upload.</p>}
           {done.extra > 0 && <p className="check">{entries(done.extra)} of yours from those dates {done.extra === 1 ? "isn’t" : "aren’t"} on the statement. Check {done.extra === 1 ? "it" : "them"} in the Ledger.</p>}
+          {onTransfers && onTransfers.count > 0 && <button className="wide" onClick={onTransfers.open}>Check {onTransfers.count} possible {onTransfers.count === 1 ? "transfer" : "transfers"}</button>}
           <p>Categories are a best guess. Change one, and Tally uses your choice for that name in later uploads.</p>
         </div>
       </Sheet>

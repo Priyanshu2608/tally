@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import { newId } from "@/lib/browser";
 import { toPaise } from "@/lib/calc";
-import { ACCOUNT_TYPES, INCOME_CATEGORIES, SPEND_CATEGORIES, type Account, type AccountType, type Kind, type Result, type Tx } from "@/lib/types";
-import { AccountIcon } from "./icons";
+import { ACCOUNT_TYPES, OTHER, type Account, type AccountType, type Kind, type Result, type Tx } from "@/lib/types";
+import { AccountIcon, useCategories } from "./icons";
 import { Sheet } from "./Sheet";
 
 const plain = (paise: number) => (paise % 100 ? (paise / 100).toFixed(2) : String(paise / 100));
@@ -21,10 +21,12 @@ export function TxForm({ tx, isNew, accounts, onSave, onDelete, onClose }: {
   const [date, setDate] = useState(tx.date);
   const [error, setError] = useState("");
 
-  const options = kind === "received" ? INCOME_CATEGORIES : SPEND_CATEGORIES;
+  const all = useCategories();
+  const named = (k: Kind) => all.filter((c) => c.kind === k).map((c) => c.name);
+  const options = named(kind);
   const pickKind = (k: Kind) => {
     setKind(k);
-    if (!(k === "received" ? INCOME_CATEGORIES : SPEND_CATEGORIES).includes(category)) setCategory("Other");
+    if (k !== "transfer" && !named(k).includes(category)) setCategory(OTHER);
   };
   const save = () => {
     const paise = toPaise(amount);

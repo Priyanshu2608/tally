@@ -8,8 +8,9 @@ import { applyTheme } from "@/lib/browser";
 import { inr, showDate, toCsv } from "@/lib/calc";
 import { accountTint } from "@/lib/notes";
 import { addPasskey, canUsePasskey, faceName } from "@/lib/passkey";
-import { ACCOUNT_TYPES, type Account, type Result, type Tx } from "@/lib/types";
-import { AccountIcon } from "./icons";
+import { ACCOUNT_TYPES, type Account, type Category, type Result, type Tx } from "@/lib/types";
+import { CategoryList } from "./CategoryList";
+import { AccountIcon, useCategories } from "./icons";
 import { NewPasscode, Passcode } from "./Passcode";
 import { Push } from "./Push";
 import { RecoveryCode } from "./RecoveryCode";
@@ -17,18 +18,20 @@ import { RecoveryCode } from "./RecoveryCode";
 const LOCKS = [[0, "Straight away"], [60, "After 1 minute"], [300, "After 5 minutes"], [900, "After 15 minutes"]] as const;
 const OFFLINE: Result = { ok: false, error: "Couldn't connect. Check your internet and try again." };
 type Ask = { title: string; hint: string; run: (passcode: string) => Promise<Result> };
-type Page = "name" | "accounts" | "security" | "passcode" | "recovery" | "leave" | "delete" | "ask";
+type Page = "name" | "accounts" | "categories" | "security" | "passcode" | "recovery" | "leave" | "delete" | "ask";
 
 function Line({ label, value, onClick, danger }: { label: string; value?: ReactNode; onClick: () => void; danger?: boolean }) {
   return <li><button className={`row${danger ? " risky" : ""}`} onClick={onClick}>{label}<span className="row-end">{value}{!danger && <CaretRight size={15} weight="bold" aria-hidden />}</span></button></li>;
 }
 
-export function Settings({ name, lockAfter, accounts, txs, balance, budget, now, covered, onName, onLockAfter, onAccount, onBudget, onStatement, say, onClose }: {
+export function Settings({ name, lockAfter, accounts, txs, balance, budget, now, covered, onName, onLockAfter, onAccount, onBudget, onStatement, onCategory, onOrder, start, say, onClose }: {
   name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; balance: Map<string, number>; budget: number | null; now: string; covered: boolean;
-  onName: (n: string) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; say: (t: string) => void; onClose: () => void;
+  onName: (n: string) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | null; say: (t: string) => void; onClose: () => void;
 }) {
   const router = useRouter();
-  const [pages, setPages] = useState<Page[]>([]);
+  const [pages, setPages] = useState<Page[]>(start ? [start] : []);
+  const categories = useCategories();
+  const [side, setSide] = useState<Category["kind"]>("spent");
   const [typed, setTyped] = useState(name);
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "auto");
   const [security, setSecurity] = useState<Security | null>(null);
@@ -95,6 +98,13 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
         {!accounts.length && <p className="form-hint">No accounts yet. Tap + to add one.</p>}
       </Push>
     ),
+    categories: () => (
+      <Push key="categories" title="Categories" onBack={pop} still={covered} side={<button className="round" aria-label="Add category" onClick={() => onCategory(null, side)}><Plus size={20} weight="bold" /></button>}>
+        <div className="segment" role="group" aria-label="Type">{(["spent", "received"] as const).map((k) => <button key={k} aria-pressed={side === k} onClick={() => setSide(k)}>{k === "spent" ? "Spending" : "Income"}</button>)}</div>
+        <p className="form-hint">Drag to choose the order in quick add. Tap one to rename it{side === "spent" ? ", change its icon or set a budget" : " or change its icon"}.</p>
+        <CategoryList key={side} categories={categories.filter((c) => c.kind === side)} onOpen={(c) => onCategory(c, side)} onOrder={onOrder} />
+      </Push>
+    ),
     security: () => (
       <Push key="security" title="Security" onBack={pop} covered={pages.at(-1) !== "security"}>
         <ul className="group settings">
@@ -152,6 +162,7 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
         <button className="profile" onClick={() => { setTyped(name); push("name"); }}><span className="avatar">{[...name][0]?.toUpperCase()}</span><b>{name}</b><span className="row-end">Edit<CaretRight size={15} weight="bold" aria-hidden /></span></button>
         <ul className="group settings">
           <Line label="Accounts and cards" value={accounts.length} onClick={() => push("accounts")} />
+          <Line label="Categories" value={categories.length} onClick={() => push("categories")} />
           <Line label="Upload a statement" onClick={onStatement} />
           <Line label="Monthly budget" value={budget === null ? "Not set" : inr(budget)} onClick={onBudget} />
         </ul>

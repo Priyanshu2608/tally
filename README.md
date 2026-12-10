@@ -22,6 +22,12 @@ Without `DATABASE_URL`, data lives in `.data/` (embedded Postgres, ignored by gi
 | `APP_URL` | Not on Vercel | The exact public address, such as `https://tally.example.com` |
 | `INVITE_CODE` | No | If set, new people need this code to create a profile |
 
+### On Vercel
+
+1. Import this repository as a new project. Add `TALLY_SECRET` (and `INVITE_CODE` if you want one) before the first deploy.
+2. In the project's Storage tab, create a Neon Postgres database and connect it. That sets `DATABASE_URL`.
+3. Redeploy, then open the production address, not a preview one.
+
 Face ID sign-ins belong to one web address. Changing the address means everyone must set Face ID up again, using their recovery code.
 
 ## How sign-in works
@@ -41,3 +47,8 @@ Money is stored as whole paise. Dates are India dates. `/?add` opens straight in
 - Each line is remembered by date, amount and balance, so overlapping uploads add nothing twice.
 - After an import, the account equals the bank's closing balance on the last day. Any later difference becomes one "Not on statement" entry, which the next statement replaces.
 - The layouts were built from made-up samples. When a real one is refused, add its shape to `tests/statement.test.ts` first, with invented names and numbers.
+
+## Transfers and categories
+
+- The same amount leaving one account and reaching another within three days is suggested as a transfer, never joined without asking.
+- Entries refer to categories by name, and the database renames them together. Deleting a category moves its entries to Other.

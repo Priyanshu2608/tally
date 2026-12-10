@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { deviceName, endSession, LockedError, limit, openSession, Problem, provePasscode, readSession, requireOpen, secret, setCookie, site, startSession } from "./auth";
 import { hashPasscode, keyed, newRecoveryCode, readRecoveryCode, weakPasscode } from "./codes";
-import { db } from "./db";
+import { db, SEED_CATEGORIES } from "./db";
 import { seedSample } from "./sample";
 import { run } from "./run";
 
@@ -23,7 +23,10 @@ async function createUser(name: string, passcode: string) {
   const { salt, hash } = await newPasscode(passcode);
   const id = randomUUID();
   const recovery = newRecoveryCode();
-  await (await db()).query(`insert into users (id, name, pass_salt, pass_hash, recovery_hash) values ($1,$2,$3,$4,$5)`, [id, name, salt, hash, recoveryHash(recovery)]);
+  await (await db()).tx(async (q) => {
+    await q(`insert into users (id, name, pass_salt, pass_hash, recovery_hash) values ($1,$2,$3,$4,$5)`, [id, name, salt, hash, recoveryHash(recovery)]);
+    await q(`${SEED_CATEGORIES} and u.id = $1`, [id]);
+  });
   await startSession(id);
   return { id, recovery };
 }

@@ -4,9 +4,9 @@ import { Backspace, CalendarBlank } from "@phosphor-icons/react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { newId } from "@/lib/browser";
 import { dayName, inr, pressKey, toPaise } from "@/lib/calc";
-import { INCOME_CATEGORIES, SPEND_CATEGORIES, type Account } from "@/lib/types";
+import type { Account } from "@/lib/types";
 import { AccountPicker } from "./AccountPicker";
-import { CategoryIcon } from "./icons";
+import { Glyph, useCategories } from "./icons";
 import { Sheet } from "./Sheet";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"];
@@ -46,6 +46,9 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
     return () => window.removeEventListener("keydown", key);
   }, []);
 
+  // Ten fit at once; any more are a swipe away.
+  const mine = useCategories().filter((c) => c.kind === kind);
+  const pages = Array.from({ length: Math.ceil(mine.length / 10) }, (_, i) => mine.slice(i * 10, i * 10 + 10));
   const chosen = accounts.find((a) => a.id === accountId);
   const left = (balance.get(accountId) ?? 0) - (toPaise(value) ?? 0);
   const warning = kind === "spent" && chosen && chosen.min !== null && toPaise(value) && left < chosen.min ? `Takes ${chosen.name} ${inr(chosen.min - left)} under your ${inr(chosen.min)} limit` : "";
@@ -77,11 +80,14 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
           <input className="chip" aria-label="Note" placeholder="Add a note" maxLength={140} enterKeyHint="done" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
         </div>
 
-        <div className="cats" role="group" aria-label="Category, saves the entry">
-          {(kind === "spent" ? SPEND_CATEGORIES : INCOME_CATEGORIES).map((c) => (
-            <button key={c} aria-label={c} onClick={(e) => choose(c, e)}><span className="disc"><CategoryIcon name={c} size={25} /></span>{c === "From someone" ? "Someone" : c}</button>
+        <div className="cat-pages" role="group" aria-label="Category, saves the entry">
+          {pages.map((page, i) => (
+            <div className="cats" key={i}>
+              {page.map((c) => <button key={c.id} aria-label={c.name} onClick={(e) => choose(c.name, e)}><span className="disc"><Glyph icon={c.icon} size={25} /></span><span>{c.name === "From someone" ? "Someone" : c.name}</span></button>)}
+            </div>
           ))}
         </div>
+        {pages.length > 1 && <div className="page-dots" aria-hidden="true">{pages.map((_, i) => <i key={i} />)}</div>}
 
         <div className="keypad">
           {KEYS.map((k) => (

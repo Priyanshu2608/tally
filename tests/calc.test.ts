@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountRisk, balances, budgetStatus, byCategory, dailySpend, dayName, daysIn, inr, pressKey, shiftMonth, stripScale, toCsv, toPaise, today, totals } from "../src/lib/calc.ts";
+import { accountRisk, balances, budgetStatus, byCategory, dailySpend, dayName, daysIn, findTransfers, inr, pressKey, shiftMonth, stripScale, toCsv, toPaise, today, totals } from "../src/lib/calc.ts";
 import type { Account, Tx } from "../src/lib/types.ts";
 
+const FIXED = ["Rent", "Bills"];
 const acc = (id: string, opening: number): Account => ({ id, name: id, type: "bank", last4: null, opening, min: null });
 const tx = (p: Partial<Tx>): Tx => ({ id: "x", kind: "spent", amount: 100, accountId: "a", toAccountId: null, category: "Food", note: null, date: "2026-12-10", createdAt: "2026-12-10T00:00:00.000Z", ...p });
 
@@ -66,15 +67,15 @@ test("a month in progress is compared with the same days last month", () => {
 
 test("budget warns before the money runs out, and rent does not set the pace", () => {
   const rent = tx({ amount: 1_000_000, category: "Rent", date: "2026-12-02" });
-  const calm = budgetStatus([rent, tx({ amount: 100_000 })], 2_000_000, "2026-12-10");
+  const calm = budgetStatus([rent, tx({ amount: 100_000 })], 2_000_000, "2026-12-10", FIXED);
   assert.equal(calm.left, 900_000);
   assert.equal(calm.daysLeft, 22);
   assert.equal(calm.runsOut, null);
   // ₹500 a day with ₹5,000 left on the 10th lasts exactly 10 more days.
-  assert.equal(budgetStatus([rent, tx({ amount: 500_000 })], 2_000_000, "2026-12-10").runsOut, "2026-12-20");
-  assert.equal(budgetStatus([tx({ amount: 300 })], 200, "2026-12-10").left, -100);
-  assert.equal(budgetStatus([tx({ amount: 300 })], 200, "2026-12-10").perDay, 0);
-  assert.equal(budgetStatus([tx({ amount: 900, date: "2026-12-03" })], 1000, "2026-12-03").runsOut, null);
+  assert.equal(budgetStatus([rent, tx({ amount: 500_000 })], 2_000_000, "2026-12-10", FIXED).runsOut, "2026-12-20");
+  assert.equal(budgetStatus([tx({ amount: 300 })], 200, "2026-12-10", FIXED).left, -100);
+  assert.equal(budgetStatus([tx({ amount: 300 })], 200, "2026-12-10", FIXED).perDay, 0);
+  assert.equal(budgetStatus([tx({ amount: 900, date: "2026-12-03" })], 1000, "2026-12-03", FIXED).runsOut, null);
 });
 
 test("days are named relative to today, across a month end", () => {
@@ -85,9 +86,21 @@ test("days are named relative to today, across a month end", () => {
 test("an account warns below its limit, and before it gets there", () => {
   const a = { ...acc("a", 0), min: 200_000 };
   const spend = ["2026-12-05", "2026-12-07", "2026-12-09"].map((date) => tx({ date, amount: 140_000 })); // ₹300 a day over 14 days
-  assert.deepEqual(accountRisk(a, 150_000, [], "2026-12-10"), { below: 50_000 });
-  assert.deepEqual(accountRisk(a, 350_000, spend, "2026-12-10"), { on: "2026-12-16" });
-  assert.equal(accountRisk(a, 900_000, spend, "2026-12-10"), null);
-  assert.equal(accountRisk(a, 350_000, spend.map((t) => ({ ...t, category: "Rent" })), "2026-12-10"), null);
-  assert.equal(accountRisk({ ...a, min: null }, 1, spend, "2026-12-10"), null);
+  assert.deepEqual(accountRisk(a, 150_000, [], "2026-12-10", FIXED), { below: 50_000 });
+  assert.deepEqual(accountRisk(a, 350_000, spend, "2026-12-10", FIXED), { on: "2026-12-16" });
+  assert.equal(accountRisk(a, 900_000, spend, "2026-12-10", FIXED), null);
+  assert.equal(accountRisk(a, 350_000, spend.map((t) => ({ ...t, category: "Rent" })), "2026-12-10", FIXED), null);
+  assert.equal(accountRisk({ ...a, min: null }, 1, spend, "2026-12-10", FIXED), null);
+});
+
+test("transfers between your own accounts are suggested, one to one and nearest first", () => {
+  const out = (id: string, date: string, p: Partial<Tx> = {}) => tx({ id, date, amount: 500, accountId: "a", ...p });
+  const into = (id: string, date: string, p: Partial<Tx> = {}) => tx({ id, date, amount: 500, accountId: "b", kind: "received", category: "From someone", ...p });
+  const ids = (txs: Tx[], no: string[] = []) => findTransfers(txs, no).map((p) => `${p.out.id}>${p.in.id}`);
+  assert.deepEqual(ids([out("1", "2026-12-01"), out("2", "2026-12-03"), into("3", "2026-12-03"), into("4", "2026-12-02")]), ["2>3", "1>4"]);
+  assert.deepEqual(ids([out("1", "2026-12-01"), into("3", "2026-12-05")]), []);
+  assert.deepEqual(ids([out("1", "2026-12-01"), into("3", "2026-12-01", { accountId: "a" })]), []);
+  assert.deepEqual(ids([out("1", "2026-12-01"), into("3", "2026-12-01", { category: "Salary" })]), []);
+  assert.deepEqual(ids([out("1", "2026-12-01", { note: "Not on statement" }), into("3", "2026-12-01")]), []);
+  assert.deepEqual(ids([out("1", "2026-12-01"), into("3", "2026-12-01")], ["1:3"]), []);
 });

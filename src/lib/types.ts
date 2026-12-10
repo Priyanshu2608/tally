@@ -27,8 +27,25 @@ export type Tx = {
 
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string; locked?: boolean };
 
-export const SPEND_CATEGORIES = ["Food", "Groceries", "Travel", "Shopping", "Bills", "Health", "Fun", "Rent", "Other"];
-export const INCOME_CATEGORIES = ["Salary", "Refund", "From someone", "Interest", "Other"];
+/** Entries refer to a category by name; the database renames them together. */
+export type Category = {
+  id: string;
+  kind: "spent" | "received";
+  name: string;
+  icon: string;
+  /** Paise a month, for spending categories only. */
+  budget: number | null;
+  /** Paid about once a month, like rent, so it says nothing about daily pace. */
+  fixed: boolean;
+};
+
+/** The catch-all. It cannot be renamed or deleted, because imports and deleted categories fall back to it. */
+export const OTHER = "Other";
+export const STARTERS: Omit<Category, "id" | "budget">[] = [
+  ["spent", "Food", "fork"], ["spent", "Groceries", "basket"], ["spent", "Travel", "taxi"], ["spent", "Shopping", "bag"], ["spent", "Bills", "bolt", true],
+  ["spent", "Health", "heart"], ["spent", "Fun", "ticket"], ["spent", "Rent", "house", true], ["spent", OTHER, "dots"],
+  ["received", "Salary", "money"], ["received", "Refund", "return"], ["received", "From someone", "hand"], ["received", "Interest", "percent"], ["received", OTHER, "dots"],
+].map(([kind, name, icon, fixed]) => ({ kind: kind as Category["kind"], name: name as string, icon: icon as string, fixed: fixed === true }));
 export const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
   { value: "bank", label: "Bank" },
   { value: "card", label: "Credit card" },
