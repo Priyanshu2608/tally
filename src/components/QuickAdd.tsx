@@ -1,0 +1,100 @@
+"use client";
+
+import { Backspace, CalendarBlank } from "@phosphor-icons/react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { newId } from "@/lib/browser";
+import { dayName, inr, pressKey, toPaise } from "@/lib/calc";
+import { INCOME_CATEGORIES, SPEND_CATEGORIES, type Account } from "@/lib/types";
+import { AccountPicker } from "./AccountPicker";
+import { CategoryIcon } from "./icons";
+import { Sheet } from "./Sheet";
+
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"];
+
+export type QuickEntry = { id: string; kind: "spent" | "received"; amount: number; accountId: string; category: string; date: string; note: string | null };
+
+function grouped(value: string) {
+  const [r, p] = (value || "0").split(".");
+  return Number(r).toLocaleString("en-IN") + (p === undefined ? "" : `.${p}`);
+}
+
+export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTransfer, onClose }: {
+  accounts: Account[];
+  balance: Map<string, number>;
+  now: string;
+  lastAccountId: string;
+  onSave: (entry: QuickEntry, from: { x: number; y: number }) => void;
+  onTransfer: () => void;
+  onClose: () => void;
+}) {
+  // Kept for the life of the sheet, so retrying after a lost connection can never save twice.
+  const [id] = useState(newId);
+  const [kind, setKind] = useState<"spent" | "received">("spent");
+  const [value, setValue] = useState("");
+  const [accountId, setAccountId] = useState(lastAccountId);
+  const [date, setDate] = useState(now);
+  const [note, setNote] = useState("");
+  const [nudge, setNudge] = useState(0);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (/^[0-9.]$/.test(e.key)) setValue((v) => pressKey(v, e.key));
+      else if (e.key === "Backspace") setValue((v) => pressKey(v, "del"));
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+
+  const chosen = accounts.find((a) => a.id === accountId);
+  const left = (balance.get(accountId) ?? 0) - (toPaise(value) ?? 0);
+  const warning = kind === "spent" && chosen && chosen.min !== null && toPaise(value) && left < chosen.min ? `Takes ${chosen.name} ${inr(chosen.min - left)} under your ${inr(chosen.min)} limit` : "";
+
+  const choose = (category: string, e: MouseEvent<HTMLElement>) => {
+    const amount = toPaise(value);
+    if (!amount) return setNudge((n) => n + 1);
+    const box = e.currentTarget.getBoundingClientRect();
+    onSave({ id, kind, amount, accountId, category, date: date || now, note: note.trim() || null }, { x: box.left + box.width / 2, y: box.top + 27 });
+  };
+
+  return (
+    <Sheet title="New entry" onClose={onClose} action={accounts.length > 1 && <button className="text-button" onClick={onTransfer}>Transfer</button>}>
+      <div className="quick">
+        <div className="segment" role="group" aria-label="Spent or received">
+          {(["spent", "received"] as const).map((k) => (
+            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "spent" ? "Spent" : "Received"}</button>
+          ))}
+        </div>
+
+        <div className="quick-amount" aria-live="polite">
+          <p key={nudge} style={{ fontSize: value.length > 7 ? 44 : undefined }} className={`${value ? "" : "blank"}${nudge ? " nudge" : ""}`}><span>₹</span>{grouped(value)}</p>
+          {nudge > 0 && !toPaise(value) && <span className="sr">Type an amount first</span>}
+        </div>
+
+        <p className="limit" role="status">{warning}</p>
+        <div className="extras">
+          <label className="chip"><CalendarBlank size={17} weight="fill" aria-hidden /><span>{dayName(date || now, now)}</span><input type="date" aria-label="Date" max={now} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+          <input className="chip" aria-label="Note" placeholder="Add a note" maxLength={140} enterKeyHint="done" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+        </div>
+
+        <div className="cats" role="group" aria-label="Category, saves the entry">
+          {(kind === "spent" ? SPEND_CATEGORIES : INCOME_CATEGORIES).map((c) => (
+            <button key={c} aria-label={c} onClick={(e) => choose(c, e)}><span className="disc"><CategoryIcon name={c} size={25} /></span>{c === "From someone" ? "Someone" : c}</button>
+          ))}
+        </div>
+
+        <div className="keypad">
+          {KEYS.map((k) => (
+            <button key={k} aria-label={k === "del" ? "Delete digit" : k === "." ? "Decimal point" : k} onClick={() => setValue((v) => pressKey(v, k))}>
+              {k === "del" ? (
+                <Backspace size={28} aria-hidden />
+              ) : k}
+            </button>
+          ))}
+        </div>
+
+        <AccountPicker accounts={accounts} balance={balance} label={kind === "spent" ? "Pay from" : "Receive in"} value={accountId} onChange={setAccountId} />
+      </div>
+    </Sheet>
+  );
+}

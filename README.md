@@ -1,0 +1,43 @@
+# Tally
+
+A private money app, built as a Home Screen web app for iPhone. Many people can use one installation; each sees only their own data.
+
+## Run it
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | On this Mac: http://localhost:3000 (use `localhost`, not an IP, or Face ID won't work) |
+| `npm run demo:live` | For a phone on the same Wi-Fi: `http://<mac-ip>:3100`. Has a sample profile (passcode 258036). No Face ID, because that needs https |
+| `npm run demo:phone` | The same as a faster finished build, without live changes |
+| `npm run check` | Types, lint and tests |
+
+Without `DATABASE_URL`, data lives in `.data/` (embedded Postgres, ignored by git).
+
+## Host it
+
+| Variable | Needed | Value |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | Any Postgres. Tables are created on first start |
+| `TALLY_SECRET` | Yes | `openssl rand -hex 32`. **Never change or lose it:** every passcode and recovery code depends on it |
+| `APP_URL` | Not on Vercel | The exact public address, such as `https://tally.example.com` |
+| `INVITE_CODE` | No | If set, new people need this code to create a profile |
+
+Face ID sign-ins belong to one web address. Changing the address means everyone must set Face ID up again, using their recovery code.
+
+## How sign-in works
+
+- **Passcode:** six digits, and only works on a device that is already signed in. Six wrong tries sign that device out.
+- **Face ID:** a passkey. Unlocks the app and signs in on a new device.
+- **Recovery code:** 20 characters, shown once. Sets a new passcode and signs out every other device.
+- Locking is enforced by the server, so a locked app sends no money data to the browser.
+
+Money is stored as whole paise. Dates are India dates. `/?add` opens straight into quick add.
+
+## Statement upload
+
+`src/lib/statement.ts` reads HDFC, ICICI and SBI savings and current account PDFs. The PDF is opened in the browser, so the file and its password never reach the server; only dates, amounts, balances, names and categories do.
+
+- A line counts only if its amount equals the step between two running balances. One mismatch refuses the whole file.
+- Each line is remembered by date, amount and balance, so overlapping uploads add nothing twice.
+- After an import, the account equals the bank's closing balance on the last day. Any later difference becomes one "Not on statement" entry, which the next statement replaces.
+- The layouts were built from made-up samples. When a real one is refused, add its shape to `tests/statement.test.ts` first, with invented names and numbers.

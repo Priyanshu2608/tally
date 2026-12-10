@@ -1,0 +1,200 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { Problem, requireOpen } from "./auth";
+import { db, loadMoney, type Money } from "./db";
+import { shiftDay, today } from "./calc";
+import { run } from "./run";
+import { gapDate, lineKey, matchLines } from "./statement";
+import { INCOME_CATEGORIES, SPEND_CATEGORIES, type Account, type Result, type Tx } from "./types";
+
+const MAX = 99_999_999_999;
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => {
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(d);
+});
+
+const accountSchema = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(40),
+  type: z.enum(["bank", "card", "wallet", "cash"]),
+  last4: z.string().regex(/^\d{4}$/).nullable(),
+  opening: z.number().int().min(-MAX).max(MAX),
+  min: z.number().int().min(0).max(MAX).nullable(),
+});
+
+const txSchema = z
+  .object({
+    id: z.uuid(),
+    kind: z.enum(["spent", "received", "transfer"]),
+    amount: z.number().int().positive().max(MAX),
+    accountId: z.uuid(),
+    toAccountId: z.uuid().nullable(),
+    category: z.string().nullable(),
+    note: z.string().trim().max(140).nullable(),
+    date,
+    createdAt: z.iso.datetime(),
+  })
+  .refine((t) =>
+    t.kind === "transfer"
+      ? t.toAccountId !== null && t.toAccountId !== t.accountId && t.category === null
+      : t.toAccountId === null && t.category !== null && (t.kind === "spent" ? SPEND_CATEGORIES : INCOME_CATEGORIES).includes(t.category),
+  );
+
+export async function saveAccount(input: Account): Promise<Result> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    const a = accountSchema.parse(input);
+    const { rows } = await (await db()).query(
+      `insert into accounts (id, user_id, name, type, last4, opening, min_balance) values ($1,$2,$3,$4,$5,$6,$7)
+       on conflict (id) do update set name = $3, type = $4, last4 = $5, opening = $6, min_balance = $7 where accounts.user_id = $2 returning id`,
+      [a.id, userId, a.name, a.type, a.last4, a.opening, a.min],
+    );
+    if (!rows.length) throw new Problem("Couldn't save that account.");
+  });
+}
+
+export async function removeAccount(id: string): Promise<Result> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    const key = z.uuid().parse(id);
+    const { query } = await db();
+    const used = await query(`select 1 from transactions where user_id = $1 and (account_id = $2 or to_account_id = $2) limit 1`, [userId, key]);
+    if (used.rows.length) throw new Problem("This account has entries, so it can't be deleted.");
+    await query(`delete from accounts where id = $2 and user_id = $1`, [userId, key]);
+  });
+}
+
+export async function saveTx(input: Tx): Promise<Result> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    const t = txSchema.parse(input);
+    const { rows } = await (await db()).query(
+      `insert into transactions (id, user_id, kind, amount, account_id, to_account_id, category, note, date, created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       on conflict (id) do update set kind = $3, amount = $4, account_id = $5, to_account_id = $6, category = $7, note = $8, date = $9
+       where transactions.user_id = $2 returning id`,
+      [t.id, userId, t.kind, t.amount, t.accountId, t.toAccountId, t.category, t.note || null, t.date, t.createdAt],
+    );
+    if (!rows.length) throw new Problem("Couldn't save that entry.");
+  });
+}
+
+export async function removeTx(id: string): Promise<Result> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    await (await db()).query(`delete from transactions where id = $1 and user_id = $2`, [z.uuid().parse(id), userId]);
+  });
+}
+
+/** null removes the budget. */
+export async function saveBudget(paise: number | null): Promise<Result> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    await (await db()).query(`update users set budget = $2 where id = $1`, [userId, z.number().int().positive().max(MAX).nullable().parse(paise)]);
+  });
+}
+
+const lineSchema = z.object({
+  date,
+  amount: z.number().int().min(-MAX).max(MAX).refine((n) => n !== 0),
+  balance: z.number().int().min(-MAX).max(MAX),
+  note: z.string().trim().min(1).max(140),
+  category: z.string(),
+});
+const importSchema = z.object({
+  account: accountSchema,
+  isNew: z.boolean(),
+  lines: z.array(lineSchema).min(1).max(5000),
+  balanceNow: z.number().int().min(-MAX).max(MAX),
+});
+
+/**
+ * Brings a statement into one account. Afterwards the account agrees with the bank on the statement's last day.
+ * Uploading the same or an overlapping statement again adds nothing twice.
+ */
+export async function importStatement(input: z.input<typeof importSchema>): Promise<Result<{ added: number; matched: number; repeated: number; extra: number; money: Money }>> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    const { account, isNew, lines, balanceNow } = importSchema.parse(input);
+    for (let i = 1; i < lines.length; i++) if (lines[i - 1].balance + lines[i].amount !== lines[i].balance) throw new Problem("This statement doesn't add up, so nothing was imported.");
+    const now = today();
+    const dates = lines.map((l) => l.date).sort();
+    const [from, to] = [dates[0], dates[dates.length - 1]];
+    if (to > shiftDay(now, 1)) throw new Problem("This statement has dates in the future, so nothing was imported.");
+    const closing = lines[lines.length - 1].balance;
+
+    const counts = await (await db()).tx(async (q) => {
+      if (isNew) await q(`insert into accounts (id, user_id, name, type, last4, opening, min_balance) values ($1,$2,$3,$4,$5,0,$6) on conflict (id) do nothing`, [account.id, userId, account.name, account.type, account.last4, account.min]);
+      // Also makes a second upload to the same account wait for this one.
+      const own = await q(`select id from accounts where id = $1 and user_id = $2 for update`, [account.id, userId]);
+      if (!own.rows.length) throw new Problem("That account wasn't found.");
+
+      // An earlier "not on statement" figure for these days is replaced by the real entries.
+      await q(`delete from transactions where user_id = $1 and account_id = $2 and gap and date between $3 and $4`, [userId, account.id, from, to]);
+
+      const seen = new Set((await q<{ key: string }>(`select key from statement_lines where account_id = $1`, [account.id])).rows.map((r) => r.key));
+      const fresh = lines.filter((l) => !seen.has(lineKey(l)));
+      const mine = await q<{ id: string; date: string; amount: number }>(
+        `select t.id, to_char(t.date, 'YYYY-MM-DD') as date,
+                (case when t.kind = 'received' or t.to_account_id = $2 then t.amount else -t.amount end)::float8 as amount
+         from transactions t where t.user_id = $1 and (t.account_id = $2 or t.to_account_id = $2) and not t.gap
+           and t.date between $3::date - 2 and $4::date + 2
+           and not exists (select 1 from statement_lines s where s.tx_id = t.id and s.account_id = $2)`,
+        [userId, account.id, from, to],
+      );
+      const pairs = matchLines(fresh, mine.rows);
+
+      // A name you have already sorted keeps the category you gave it.
+      const habits = await q<{ kind: string; note: string; category: string }>(
+        `select distinct on (kind, lower(note)) kind, lower(note) as note, category from transactions
+         where user_id = $1 and note is not null and category is not null order by kind, lower(note), created_at desc`,
+        [userId],
+      );
+      const habit = new Map(habits.rows.map((h) => [`${h.kind}:${h.note}`, h.category]));
+      const rows = fresh.map((l, i) => {
+        const kind = l.amount > 0 ? "received" : "spent";
+        const allowed = kind === "spent" ? SPEND_CATEGORIES : INCOME_CATEGORIES;
+        const category = habit.get(`${kind}:${l.note.toLowerCase()}`) ?? l.category;
+        return { id: pairs.get(i) ?? randomUUID(), add: !pairs.has(i), key: lineKey(l), kind, amount: Math.abs(l.amount), category: allowed.includes(category) ? category : "Other", note: l.note, date: l.date, n: i };
+      });
+      await q(
+        `insert into transactions (id, user_id, kind, amount, account_id, category, note, date, created_at)
+         select r.id, $1, r.kind, r.amount, $2, r.category, r.note, r.date, r.date + interval '6 hours' + r.n * interval '1 ms'
+         from jsonb_to_recordset($3::jsonb) as r(id uuid, add boolean, kind text, amount bigint, category text, note text, date date, n int) where r.add`,
+        [userId, account.id, JSON.stringify(rows)],
+      );
+      await q(
+        `insert into statement_lines (user_id, account_id, key, tx_id) select $1, $2, r.key, r.id from jsonb_to_recordset($3::jsonb) as r(id uuid, key text)`,
+        [userId, account.id, JSON.stringify(rows.map(({ id, key }) => ({ id, key })))],
+      );
+
+      // Starting balance: whatever makes the account equal the bank's closing balance on the last day.
+      const net = await q<{ upto: number; all: number }>(
+        `with m as (select t.date, case when t.kind = 'received' or t.to_account_id = $2 then t.amount else -t.amount end as v
+                    from transactions t where t.user_id = $1 and (t.account_id = $2 or t.to_account_id = $2))
+         select coalesce(sum(v) filter (where date <= $3), 0)::float8 as upto, coalesce(sum(v), 0)::float8 as all from m`,
+        [userId, account.id, to],
+      );
+      const opening = closing - net.rows[0].upto;
+      await q(`update accounts set opening = $3 where id = $1 and user_id = $2`, [account.id, userId, opening]);
+      const missing = balanceNow - (opening + net.rows[0].all);
+      if (missing) {
+        await q(
+          `insert into transactions (id, user_id, kind, amount, account_id, category, note, date, gap) values ($1,$2,$3,$4,$5,'Other','Not on statement',$6,true)`,
+          [randomUUID(), userId, missing > 0 ? "received" : "spent", Math.abs(missing), account.id, gapDate(to, now)],
+        );
+      }
+      const inside = mine.rows.filter((m) => m.date >= from && m.date <= to).map((m) => m.id);
+      const used = new Set(pairs.values());
+      return { added: rows.filter((r) => r.add).length, matched: pairs.size, repeated: lines.length - fresh.length, extra: inside.filter((id) => !used.has(id)).length };
+    });
+    return { ...counts, money: await loadMoney(userId) };
+  });
+}
+
+/** Picks up changes made on another device. */
+export async function refreshMoney(): Promise<Result<Money>> {
+  return run(async () => loadMoney((await requireOpen()).userId));
+}
