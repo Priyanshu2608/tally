@@ -2,7 +2,7 @@
 
 import { ArrowsLeftRight, Bell, CaretDown, CaretRight, ChartBar, FilePdf, Notebook, Plus, SunHorizon, Wallet, WarningCircle, X } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type UIEvent } from "react";
 import { findBills, nextDue, occurrence, shortfalls, stillToCome, whenDue, type Due } from "@/lib/bills";
 import { markQuiet, notABill, orderCategories, refreshMoney, removeAccount, removeBill, removeCategory, removeTx, saveAccount, saveBill, saveBudget, saveCategory, saveTx } from "@/lib/actions";
 import { isOutdated, newId } from "@/lib/browser";
@@ -317,7 +317,6 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   const openedTxs = opened ? sorted.filter((t) => t.accountId === opened.id || t.toAccountId === opened.id) : [];
   const me = <button className="avatar" aria-label="Settings" onClick={() => setSettings("root")}>{[...name][0]?.toUpperCase()}</button>;
   const list = { accounts, now, onOpen: openTx, onDelete: deleteTx };
-  const tabIndex = TABS.findIndex((t) => t.id === tab);
 
   return (
     <CategoriesContext value={categories}>
@@ -338,16 +337,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
         </Screen>
 
         <nav className="dock" aria-label="Main">
-          <div className="tabs">
-            <span className="tab-pill" style={{ transform: `translateX(${tabIndex * 100}%)` }} />
-            {TABS.map(({ id, label, Icon }) => (
-              <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}>
-                <Icon size={25} weight={tab === id ? "fill" : "regular"} aria-hidden />
-                {label}
-                <Tick />
-              </button>
-            ))}
-          </div>
+          <TabBar tab={tab} onGo={go} />
           <button className={`add${accounts.length && !run.today && !quietToday ? " calling" : ""}`} aria-label="New tally" onClick={() => setOpen(accounts.length ? { kind: "add" } : { kind: "account", account: null })}><Plus size={27} weight="bold" aria-hidden /><Tick /></button>
         </nav>
       </div>
@@ -408,6 +398,57 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       </div>
     </div>
     </CategoriesContext>
+  );
+}
+
+/** Tap a tab, or slide along the bar: the pill follows the finger and the tab under it opens on release. */
+function TabBar({ tab, onGo }: { tab: Tab; onGo: (t: Tab) => void }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; moved: boolean } | null>(null);
+  const skipClick = useRef(false);
+  const [slide, setSlide] = useState<{ x: number; over: number } | null>(null);
+  const at = (clientX: number) => {
+    const r = bar.current!.getBoundingClientRect();
+    const w = (r.width - 8) / TABS.length;
+    const x = clientX - r.left - 4;
+    return { x: Math.max(0, Math.min(r.width - 8 - w, x - w / 2)), over: Math.max(0, Math.min(TABS.length - 1, Math.floor(x / w))) };
+  };
+  const end = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.moved) return;
+    skipClick.current = true;
+    setTimeout(() => (skipClick.current = false), 60);
+    if (e.type === "pointerup") onGo(TABS[at(e.clientX).over].id);
+    setSlide(null);
+  };
+  const current = TABS.findIndex((t) => t.id === tab);
+  return (
+    <div
+      className={`tabs${slide ? " sliding" : ""}`} ref={bar}
+      onPointerDown={(e) => { if (e.pointerType !== "mouse" || e.button === 0) drag.current = { x: e.clientX, moved: false }; }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        if (!d.moved && Math.abs(e.clientX - d.x) < 8) return;
+        if (!d.moved) {
+          d.moved = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        setSlide(at(e.clientX));
+      }}
+      onPointerUp={end} onPointerCancel={end}
+      onClickCapture={(e) => { if (skipClick.current) { e.preventDefault(); e.stopPropagation(); } }}
+    >
+      <span className="tab-pill" style={{ transform: slide ? `translateX(${slide.x}px) scale(1.08)` : `translateX(${current * 100}%)` }} />
+      {TABS.map(({ id, label, Icon }, i) => (
+        <button key={id} className={slide?.over === i ? "over" : undefined} aria-current={tab === id ? "page" : undefined} onClick={() => onGo(id)}>
+          <Icon size={25} weight={tab === id || slide?.over === i ? "fill" : "regular"} aria-hidden />
+          {label}
+          <Tick />
+        </button>
+      ))}
+    </div>
   );
 }
 

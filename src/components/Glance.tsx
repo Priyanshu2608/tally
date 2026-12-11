@@ -25,7 +25,7 @@ export function Glance({ txs, now, fixed, onCategory, onLedger }: { txs: Tx[]; n
             <small>Most went on</small><b>{most.category}</b><span>{whole(most.now)}</span>
           </button>
         ) : <div className="tile"><small>Most went on</small><b>Nothing yet</b></div>}
-        <button className="tile" onClick={onLedger}>
+        <button className="tile calm-tile" onClick={onLedger}>
           <span className="disc"><Leaf size={20} weight="fill" aria-hidden /></span>
           <small>No-spend days</small><b>{quiet}</b><span>of {of} so far</span>
         </button>

@@ -15,6 +15,18 @@ const ICONS: Record<string, Icon> = {
   pill: Pill, gym: Barbell, scissors: Scissors, film: FilmSlate, game: GameController, music: MusicNotes, book: BookOpen, study: GraduationCap, baby: Baby, pet: PawPrint, gift: Gift, flower: Flower,
   pray: HandsPraying, shield: ShieldCheck, people: Users, star: Star, money: Money, work: Briefcase, hand: HandCoins, percent: Percent, growth: TrendUp, pig: PiggyBank, return: ArrowUUpLeft, dots: DotsThree,
 };
+/** Each icon belongs to a colour family, so a category keeps one colour everywhere it appears. Styled in globals.css. */
+const HUES: Record<string, string> = {
+  fork: "orange", coffee: "orange", beer: "orange",
+  basket: "green", flower: "green", money: "green", growth: "green", pig: "green", hand: "green",
+  taxi: "blue", car: "blue", bus: "blue", train: "blue", bicycle: "blue", plane: "blue", fuel: "blue",
+  bag: "pink", shirt: "pink", store: "pink", gift: "pink", scissors: "pink",
+  bolt: "violet", phone: "violet", wifi: "violet", water: "violet", desktop: "violet", tools: "violet",
+  heart: "red", pill: "red", gym: "red",
+  ticket: "amber", film: "amber", game: "amber", music: "amber", star: "amber", percent: "amber",
+  house: "teal", shield: "teal", return: "teal", pet: "teal", baby: "teal",
+  book: "indigo", study: "indigo", work: "indigo", pray: "indigo", people: "indigo",
+};
 export const ICON_KEYS = Object.keys(ICONS).filter((k) => k !== "dots");
 const ACCOUNT: Record<AccountType, Icon> = { bank: Bank, card: CreditCard, wallet: Wallet, cash: Coins };
 
@@ -23,7 +35,7 @@ export const useCategories = () => useContext(CategoriesContext);
 
 export function Glyph({ icon, size = 22 }: { icon: string; size?: number }) {
   const I = ICONS[icon] ?? DotsThree;
-  return <I size={size} weight={I === DotsThree ? "bold" : "fill"} aria-hidden />;
+  return <I size={size} weight={I === DotsThree ? "bold" : "fill"} data-hue={HUES[icon]} aria-hidden />;
 }
 export function CategoryIcon({ name, kind, size }: { name: string | null; kind: Category["kind"]; size?: number }) {
   const all = useCategories();

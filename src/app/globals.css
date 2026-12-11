@@ -147,6 +147,10 @@ button.row:not(:disabled):active { background: color-mix(in srgb, var(--card) 88
 .tab-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 29px; background: color-mix(in srgb, var(--tint) 17%, transparent); transition: transform .5s var(--spring); }
 .tabs button { position: relative; flex: 1; display: grid; place-items: center; align-content: center; gap: 2px; border-radius: 29px; font-size: 10.5px; font-weight: 550; color: var(--soft); transition: color .2s; }
 .tabs button[aria-current] { color: var(--tint-text); }
+.tabs { touch-action: none; }
+.sliding .tab-pill { transition: transform .12s ease-out; background: color-mix(in srgb, var(--tint) 24%, transparent); }
+.sliding button { color: var(--soft); }
+.sliding button.over { color: var(--tint-text); }
 .add { position: relative; width: 66px; display: grid; place-items: center; background: var(--t-deep); color: #fff; transition: transform .3s var(--spring); }
 /* Nothing added today yet: the button breathes, gently, until something is. */
 .add.calling::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: call 2.6s cubic-bezier(.2, .6, .3, 1) infinite 1.2s; }
@@ -597,3 +601,34 @@ li:not(.open) > .day-fold .row { opacity: 0; }
 @keyframes ring { from { opacity: .9; transform: scale(.8); } 60% { opacity: .25; } to { opacity: 0; transform: scale(1.9); } }
 @keyframes lift { from { opacity: 0; transform: translateY(18px); } }
 @keyframes flicker { 0%, 100% { transform: scale(1) rotate(0); } 30% { transform: scale(1.12, .94) rotate(-4deg); } 60% { transform: scale(.95, 1.08) rotate(3deg); } }
+
+/* Colour. Categories each wear their own hue; cards carry a soft glow of theirs; money in is green. */
+:root { --good: light-dark(#1b8443, #4fd486); --glow: 15%; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="orange"]) { --hue-l: #d45d0a; --hue-d: #ff9d52; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="green"]) { --hue-l: #1d8745; --hue-d: #55d68b; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="blue"]) { --hue-l: #2463d6; --hue-d: #6ea8ff; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="pink"]) { --hue-l: #c42f77; --hue-d: #ff7db9; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="violet"]) { --hue-l: #7748d4; --hue-d: #b598ff; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="red"]) { --hue-l: #cf3838; --hue-d: #ff7d7d; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="amber"]) { --hue-l: #a87800; --hue-d: #ffc847; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="teal"]) { --hue-l: #0d8585; --hue-d: #4fd8d0; }
+:where(.disc, .day-kinds i, .icon-grid button, .bars .row, .tile, .usuals button, .cats button, .pulse-main):has(svg[data-hue="indigo"]) { --hue-l: #4652c7; --hue-d: #8e98ff; }
+:where(.disc, .day-kinds i):has(> svg[data-hue]) { --hue: light-dark(var(--hue-l), var(--hue-d)); color: var(--hue); background: color-mix(in srgb, var(--hue) 17%, var(--card)); }
+.cats button:has(svg[data-hue]):active .disc { background: light-dark(var(--hue-l), var(--hue-d)); color: var(--card); }
+.icon-grid button:has(> svg[data-hue]) { color: light-dark(var(--hue-l), var(--hue-d)); }
+.icon-grid button[aria-pressed="true"]:has(> svg[data-hue]) { background: light-dark(var(--hue-l), var(--hue-d)); color: #fff; }
+.bars .row:has(svg[data-hue]) .bar i { background: light-dark(var(--hue-l), var(--hue-d)); }
+.budget, .race, .pulse { background: radial-gradient(130% 120% at 0 0, color-mix(in srgb, var(--tint) var(--glow), transparent), transparent 62%), var(--card); }
+.pulse:has(.streak.lit) { background: radial-gradient(120% 120% at 0 0, light-dark(rgb(255 140 40 / .13), rgb(255 140 40 / .14)), transparent 60%), radial-gradient(90% 100% at 100% 100%, color-mix(in srgb, var(--tint) 10%, transparent), transparent 70%), var(--card); }
+.tile:has(svg[data-hue]) { background: radial-gradient(140% 120% at 0 0, color-mix(in srgb, light-dark(var(--hue-l), var(--hue-d)) var(--glow), transparent), transparent 65%), var(--card); }
+.tile.calm-tile { background: radial-gradient(140% 120% at 0 0, color-mix(in srgb, var(--good) var(--glow), transparent), transparent 65%), var(--card); }
+.tile.calm-tile .disc, .leaf { color: var(--good); background: color-mix(in srgb, var(--good) 17%, var(--card)); }
+.risk.calm { background: radial-gradient(130% 120% at 0 0, color-mix(in srgb, var(--tint) 12%, transparent), transparent 62%), var(--card); }
+.sum.received, .day-sum small:not(.moved), .q-received .quick-amount p .cur, .race-key .in { color: var(--good); }
+.add, .pill-button.strong, .pair button.yes, .avatar { background: linear-gradient(150deg, color-mix(in srgb, var(--t-deep) 62%, var(--t-l)), var(--t-deep) 70%); }
+.saved { background: radial-gradient(90% 60% at var(--x) var(--y), color-mix(in srgb, var(--t-deep) 70%, var(--t-l)), var(--t-deep)); }
+.meter i { background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 55%, transparent), var(--tint)); }
+.warn .meter i { background: linear-gradient(90deg, color-mix(in srgb, var(--alert) 55%, transparent), var(--alert)); }
+.race-now { stroke: var(--tint); filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--tint) 45%, transparent)); }
+.months [aria-pressed="true"] i { background: linear-gradient(180deg, var(--tint), color-mix(in srgb, var(--tint) 60%, transparent)); }
+.tab-pill { background: color-mix(in srgb, var(--tint) 22%, transparent); }

@@ -47,6 +47,8 @@ export default async function money({ app, browser, step, statements }) {
   // Undoing the removal of the stand-in entry must not leave it behind for good.
   await tap("Ledger");
   await p.type(".search", "not on");
+  // Matching days fold open first.
+  await wait(600);
   await tap("Not on statement");
   await tap("Delete tally", 900);
   await tap("Undo", 1200);

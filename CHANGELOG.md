@@ -3,6 +3,8 @@
 ## 1.2.1 (11 December 2026)
 
 - Taps can be felt again on iOS 26.5 and later, which stopped the old way of doing it. The keypad, categories, tabs, + and the Today buttons all tick
+- More colour in both themes: every category has its own colour everywhere it appears, cards carry a soft glow, money received is green, and the main buttons are richer
+- Slide along the tab bar to switch tabs
 
 ## 1.2.0 (11 December 2026)
 
