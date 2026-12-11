@@ -128,6 +128,7 @@ export async function person(browser, { now, face = false, width = 393, height =
     await tap("Get started");
     await p.type(".big-input", name);
     await tap("Continue");
+    await tap("Skip for now");
     await pin(passcode);
     await pin(passcode);
     if (face) await tap("Turn on Face ID", 1200);

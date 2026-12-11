@@ -3,13 +3,16 @@
 import { Bell, CaretRight, CircleHalf, DownloadSimple, FilePdf, LockSimple, Plus, Receipt, ShieldCheck, Tag, Target, Wallet, type Icon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { changePasscode, checkNewPasscode, deleteProfile, loadSecurity, lockNow, provePasscodeNow, removePasskey, rename, replaceRecovery, setLockAfter, signOut, signOutOthers, type Security } from "@/lib/auth-actions";
+import { changePasscode, checkNewPasscode, deleteProfile, loadSecurity, lockNow, provePasscodeNow, removePasskey, replaceRecovery, saveProfile, setLockAfter, signOut, signOutOthers, type Security } from "@/lib/auth-actions";
 import { applyTheme } from "@/lib/browser";
 import { inr, showDate, toCsv } from "@/lib/calc";
 import { accountTint } from "@/lib/notes";
 import { addPasskey, canUsePasskey, faceName } from "@/lib/passkey";
 import { ACCOUNT_TYPES, type Account, type Category, type Result, type Tx } from "@/lib/types";
 import { CategoryList } from "./CategoryList";
+import { AboutFields, FacePicker, type AboutValue } from "./AboutYou";
+import { Avatar } from "./Avatar";
+import { randomAvatar, type Profile } from "@/lib/profile";
 import { AccountIcon, useCategories } from "./icons";
 import { NotificationsPage } from "./Notifications";
 import { NewPasscode, Passcode } from "./Passcode";
@@ -30,15 +33,17 @@ function Line({ label, value, onClick, danger, icon, colour }: { label: string; 
   return <li><button className={`row${danger ? " risky" : ""}`} onClick={onClick}>{icon && colour && <Badge icon={icon} colour={colour} />}<span className="set-label">{label}</span><span className="row-end">{value}{!danger && <CaretRight size={15} weight="bold" aria-hidden />}</span></button></li>;
 }
 
-export function Settings({ name, lockAfter, accounts, txs, balance, budget, now, covered, onName, onLockAfter, onAccount, onBudget, onStatement, onBills, bills, onCategory, onOrder, start, say, onClose }: {
-  name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; balance: Map<string, number>; budget: number | null; now: string; covered: boolean;
-  onName: (n: string) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onBills: () => void; bills: number; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | "notifications" | null; say: (t: string) => void; onClose: () => void;
+export function Settings({ profile, lockAfter, accounts, txs, balance, budget, now, covered, onProfile, onLockAfter, onAccount, onBudget, onStatement, onBills, bills, onCategory, onOrder, start, say, onClose }: {
+  profile: Profile; lockAfter: number; accounts: Account[]; txs: Tx[]; balance: Map<string, number>; budget: number | null; now: string; covered: boolean;
+  onProfile: (p: Profile) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onBills: () => void; bills: number; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | "notifications" | null; say: (t: string) => void; onClose: () => void;
 }) {
   const router = useRouter();
   const [pages, setPages] = useState<Page[]>(start ? [start] : []);
   const categories = useCategories();
   const [side, setSide] = useState<Category["kind"]>("spent");
+  const { name } = profile;
   const [typed, setTyped] = useState(name);
+  const [about, setAbout] = useState<AboutValue>({ avatar: profile.avatar ?? randomAvatar(), role: profile.role, birthday: profile.birthday });
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "auto");
   const [security, setSecurity] = useState<Security | null>(null);
   const [face, setFace] = useState<string | null>(null);
@@ -76,15 +81,19 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
   const saveName = async () => {
     const clean = typed.trim();
     if (!clean) return say("Enter a name.");
-    if ((await act(() => rename(clean))).ok) { onName(clean); pop(); }
+    if ((await act(() => saveProfile(clean, about))).ok) { onProfile({ name: clean, ...about }); pop(); }
   };
   const others = security?.sessions.filter((s) => !s.here) ?? [];
   const when = (d: string) => (d === now ? "today" : showDate(d, { day: "numeric", month: "short", year: "numeric" }));
 
   const show: Record<Page, () => ReactNode> = {
     name: () => (
-      <Push key="name" title="Your name" onBack={pop} side={<button className="text-button strong" onClick={saveName}>Save</button>}>
-        <form onSubmit={(e) => { e.preventDefault(); void saveName(); }}><div className="fields"><label><span>Name</span><input autoComplete="given-name" maxLength={40} value={typed} onChange={(e) => setTyped(e.target.value)} /></label></div></form>
+      <Push key="name" title="Profile" onBack={pop} side={<button className="text-button strong" onClick={saveName}>Save</button>}>
+        <form onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
+          <FacePicker avatar={about.avatar} role={about.role} onAvatar={(avatar) => setAbout({ ...about, avatar })} size={112} />
+          <div className="fields"><label><span>Name</span><input autoComplete="given-name" maxLength={40} value={typed} onChange={(e) => setTyped(e.target.value)} /></label></div>
+          <AboutFields value={about} onChange={setAbout} now={now} />
+        </form>
       </Push>
     ),
     accounts: () => (
@@ -166,7 +175,7 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
   return (
     <>
       <Push title="Settings" onBack={onClose} covered={pages.length > 0} still={covered}>
-        <button className="profile" onClick={() => { setTyped(name); push("name"); }}><span className="avatar">{[...name][0]?.toUpperCase()}</span><b>{name}</b><span className="row-end">Edit<CaretRight size={15} weight="bold" aria-hidden /></span></button>
+        <button className="profile" aria-label={`Edit profile, ${name}`} onClick={() => { setTyped(name); setAbout({ avatar: profile.avatar ?? randomAvatar(), role: profile.role, birthday: profile.birthday }); push("name"); }}><Avatar avatar={profile.avatar} size={58} /><b>{name}</b><span className="row-end">Edit<CaretRight size={15} weight="bold" aria-hidden /></span></button>
         <ul className="group settings">
           <Line icon={Wallet} colour="#1f9d55" label="Accounts and cards" value={accounts.length} onClick={() => push("accounts")} />
           <Line icon={Tag} colour="#e8730c" label="Categories" value={categories.length} onClick={() => push("categories")} />

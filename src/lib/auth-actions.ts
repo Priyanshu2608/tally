@@ -8,9 +8,22 @@ import { deviceName, endSession, LockedError, limit, openSession, Problem, prove
 import { hashPasscode, keyed, newRecoveryCode, readRecoveryCode, weakPasscode } from "./codes";
 import { db, SEED_CATEGORIES } from "./db";
 import { seedSample } from "./sample";
+import { AVATAR, ROLES } from "./profile";
 import { run } from "./run";
 
 const nameSchema = z.string().trim().min(1).max(40);
+const aboutSchema = z.object({
+  avatar: z.string().regex(AVATAR),
+  role: z.enum(ROLES.map((r) => r.value) as [string, ...string[]]).nullable(),
+  // A real date of birth: after 1900 and not in the future.
+  birthday: z.iso.date().refine((d) => d >= "1900-01-01" && d <= new Date().toISOString().slice(0, 10)).nullable(),
+});
+export type About = z.infer<typeof aboutSchema>;
+
+async function saveAbout(userId: string, about: About) {
+  const a = aboutSchema.parse(about);
+  await (await db()).query(`update users set avatar = $2, role = $3, birthday = $4 where id = $1`, [userId, a.avatar, a.role, a.birthday]);
+}
 
 async function newPasscode(passcode: string) {
   if (!/^\d{6}$/.test(passcode)) throw new Problem("Use six digits.");
@@ -31,12 +44,15 @@ async function createUser(name: string, passcode: string) {
   return { id, recovery };
 }
 
-export async function createProfile(name: string, passcode: string, invite: string) {
+export async function createProfile(name: string, passcode: string, invite: string, about?: About) {
   return run(async () => {
     const clean = nameSchema.parse(name);
+    if (about) aboutSchema.parse(about);
     await limit("signup", 10, 3600);
     if (process.env.INVITE_CODE && invite.trim().toLowerCase() !== process.env.INVITE_CODE.trim().toLowerCase()) throw new Problem("That invite code isn't right.");
-    return { recovery: (await createUser(clean, passcode)).recovery };
+    const user = await createUser(clean, passcode);
+    if (about) await saveAbout(user.id, about);
+    return { recovery: user.recovery };
   });
 }
 
@@ -222,6 +238,16 @@ export async function rename(name: string) {
   return run(async () => {
     const s = await requireOpen();
     await (await db()).query(`update users set name = $2 where id = $1`, [s.userId, nameSchema.parse(name)]);
+  });
+}
+
+/** Name, avatar, what they do and their birthday, from the profile page. */
+export async function saveProfile(name: string, about: About) {
+  return run(async () => {
+    const s = await requireOpen();
+    const clean = nameSchema.parse(name);
+    await saveAbout(s.userId, about);
+    await (await db()).query(`update users set name = $2 where id = $1`, [s.userId, clean]);
   });
 }
 

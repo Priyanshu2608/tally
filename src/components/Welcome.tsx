@@ -18,9 +18,12 @@ import { NoteCard } from "./NoteCard";
 import { RecoveryCode } from "./RecoveryCode";
 import { StatementSheet } from "./StatementSheet";
 import { useStayOpen } from "./useStayOpen";
+import { AboutFields, FacePicker, type AboutValue } from "./AboutYou";
+import { firstName, randomAvatar } from "@/lib/profile";
+import { today } from "@/lib/calc";
 
-type Step = "hello" | "name" | "pass" | "face" | "recovery" | "accounts" | "budget" | "signin" | "code" | "newpass";
-const ORDER: Step[] = ["name", "pass", "face", "recovery", "accounts", "budget"];
+type Step = "hello" | "name" | "about" | "pass" | "face" | "recovery" | "accounts" | "budget" | "signin" | "code" | "newpass";
+const ORDER: Step[] = ["name", "about", "pass", "face", "recovery", "accounts", "budget"];
 const OFFLINE: Result = { ok: false, error: "Couldn't connect. Check your internet and try again." };
 
 function StayOpen() {
@@ -33,6 +36,14 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
   const router = useRouter();
   const [step, setStep] = useState<Step>(setup === "accounts" ? "accounts" : setup === "recovery" ? "recovery" : "hello");
   const [name, setName] = useState("");
+  // Assigned in the browser, so the page the server sends and the one that runs agree.
+  const [about, setAbout] = useState<AboutValue>({ avatar: "0.0", role: null, birthday: null });
+  const [dealt, setDealt] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- random, so only in the browser
+    setAbout((a) => ({ ...a, avatar: randomAvatar() }));
+    setDealt(true);
+  }, []);
   const [inviteCode, setInviteCode] = useState("");
   const [typedCode, setTypedCode] = useState("");
   const [recovery, setRecovery] = useState("");
@@ -81,6 +92,7 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
   if (step === "hello") {
     body = (
       <>
+        <div className="floaters" aria-hidden="true">{["☕", "🛺", "🍕", "🛍️", "🎬", "💡", "🍦", "🚇"].map((e, i) => <i key={e} style={{ "--i": i } as React.CSSProperties}>{e}</i>)}</div>
         <div className="step-text hello"><h1>Tally</h1><p>Know where every rupee goes, and what’s left.</p></div>
         <div className="step-end">
           <button className="primary" onClick={() => go("name")}>Get started</button>
@@ -94,21 +106,33 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
       e.preventDefault();
       if (!name.trim()) return setError("Enter your name to continue.");
       if (invite && !inviteCode.trim()) return setError("Enter your invite code to continue.");
-      go("pass");
+      go("about");
     };
+    const first = firstName(name);
     body = (
       <form className="step-form" onSubmit={next}>
-        <div className="step-text"><h1>What should we call you?</h1><p>No email or phone number needed.</p></div>
+        <div className={`meet${dealt ? "" : " waiting"}`}><FacePicker avatar={about.avatar} role={null} onAvatar={(avatar) => setAbout({ ...about, avatar })} size={120} /></div>
+        <div className="step-text tight"><h1 aria-live="polite">{first ? <>Hi, <span className="name-pop" key={first}>{first}</span>! <span className="wave">👋</span></> : "What should we call you?"}</h1><p>{first ? "This little one is yours. Tap it for another." : "No email or phone number needed."}</p></div>
         <input className="big-input" aria-label="Your name" placeholder="Your name" autoComplete="given-name" maxLength={40} autoFocus value={name} onChange={(e) => { setName(e.target.value); setError(""); }} />
         {invite && <input className="big-input" aria-label="Invite code" placeholder="Invite code" autoCapitalize="none" autoCorrect="off" value={inviteCode} onChange={(e) => { setInviteCode(e.target.value); setError(""); }} />}
         <Problem text={error} />
         <div className="step-end"><button className="primary">Continue</button></div>
       </form>
     );
+  } else if (step === "about") {
+    body = (
+      <form className="step-form" onSubmit={(e) => { e.preventDefault(); go("pass"); }}>
+        <div className="step-scroll">
+          <div className="about-head"><FacePicker avatar={about.avatar} role={about.role} onAvatar={(avatar) => setAbout({ ...about, avatar })} size={84} /><div className="step-text tight"><h1>Nice to meet you, {firstName(name)}</h1><p>A little about you, so Tally feels like yours. Skip anything you like.</p></div></div>
+          <AboutFields value={about} onChange={setAbout} now={today()} />
+        </div>
+        <div className="step-end"><button className="primary">{about.role || about.birthday ? "Continue" : "Skip for now"}</button></div>
+      </form>
+    );
   } else if (step === "pass") {
     body = (
       <NewPasscode title="Create a passcode" check={checkNewPasscode} onDone={async (c) => {
-        const r = await createProfile(name, c, inviteCode);
+        const r = await createProfile(name, c, inviteCode, about);
         if (r.ok) {
           fetched.current = true;
           setRecovery(r.recovery);
@@ -195,13 +219,13 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
     body = <NewPasscode title="Choose a new passcode" check={checkNewPasscode} onDone={async (c) => { const r = await recover(typedCode, c); if (r.ok) { fetched.current = true; setRecovery(r.recovery); go("recovery"); } return r; }} />;
   }
 
-  const back: Partial<Record<Step, Step>> = { name: "hello", pass: "name", signin: "hello", code: "signin", newpass: "code", budget: "accounts" };
+  const back: Partial<Record<Step, Step>> = { name: "hello", about: "name", pass: "about", signin: "hello", code: "signin", newpass: "code", budget: "accounts" };
   const at = ORDER.indexOf(step);
   return (
     <div className={`app gate${form || upload ? " behind" : ""}`} style={monthTint(month)}>
       {setup && <StayOpen />}
       <div className="stage" inert={form !== null || upload}>
-        {step !== "pass" && step !== "newpass" && <div className={`art ${step === "hello" ? "full" : ""}`}><Engraving /></div>}
+        {!["pass", "newpass", "name", "about"].includes(step) && <div className={`art ${step === "hello" ? "full" : ""}`}><Engraving /></div>}
         <header className="gate-top">
           {back[step] ? <button className="round" aria-label="Back" onClick={() => go(back[step]!)}><CaretLeft size={20} weight="bold" /></button> : <span />}
           {at >= 0 && <div className="progress" role="img" aria-label={`Step ${at + 1} of ${ORDER.length}`}>{ORDER.map((s, i) => <i key={s} className={i <= at ? "on" : undefined} />)}</div>}

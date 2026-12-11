@@ -1,4 +1,5 @@
 import "server-only";
+import { birthdayNotices } from "./profile";
 import { createECDH, createHash } from "node:crypto";
 import { sendNotification } from "web-push";
 import { secret, site } from "./auth";
@@ -48,17 +49,17 @@ export const devicesOf = async (userId: string) =>
 export async function notifyEveryone(slot: "morning" | "evening") {
   const { query } = await db();
   const now = today();
-  const { rows: people } = await query<{ id: string; amounts: boolean }>(
-    `select id, notify_amounts as amounts from users u where setup = 'done' and (notify_evening or $1 = 'morning') and exists (select 1 from push_devices p where p.user_id = u.id)`,
+  const { rows: people } = await query<{ id: string; amounts: boolean; name: string; birthday: string | null }>(
+    `select id, notify_amounts as amounts, name, to_char(birthday, 'YYYY-MM-DD') as birthday from users u where setup = 'done' and (notify_evening or $1 = 'morning') and exists (select 1 from push_devices p where p.user_id = u.id)`,
     [slot],
   );
   await query(`delete from notices_sent where sent_at < now() - interval '100 days'`);
   let sent = 0;
-  const one = async ({ id, amounts }: { id: string; amounts: boolean }) => {
+  const one = async ({ id, amounts, name, birthday }: { id: string; amounts: boolean; name: string; birthday: string | null }) => {
     const devices = await devicesOf(id);
     if (!devices.length) return;
     const book = await loadMoney(id);
-    const list = slot === "morning" ? morning(book, now, amounts) : evening(book, now);
+    const list = slot === "morning" ? [...birthdayNotices(birthday, now, name), ...morning(book, now, amounts)] : evening(book, now);
     if (!list.length) return;
     const claimed = new Set((await query<{ key: string }>(`insert into notices_sent (user_id, key) select $1, unnest($2::text[]) on conflict do nothing returning key`, [id, list.map((n) => n.key)])).rows.map((r) => r.key));
     const fresh = list.filter((n) => claimed.has(n.key));

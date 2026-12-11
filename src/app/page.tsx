@@ -18,5 +18,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
   }
   const { add, open } = await searchParams;
   const opening = add !== undefined ? "add" : typeof open === "string" ? open : null;
-  return <App key={s.id} name={s.name} lockAfter={s.lockAfter} {...money} startDate={now} opening={opening} />;
+  return <App key={s.id} name={s.name} avatar={s.avatar} role={s.role} birthday={s.birthday} lockAfter={s.lockAfter} {...money} startDate={now} opening={opening} />;
 }

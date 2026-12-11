@@ -1,5 +1,13 @@
 # Changes
 
+## 1.3.0 (11 December 2026)
+
+- Home says hi by name, with a fresh line each time to nudge you to add what you spent
+- Everyone gets a random animal avatar; tap it to shuffle
+- A profile with what you do (student, working and more) and your birthday
+- A birthday card for the two weeks before, and reminders a week before, the day before and on the day: the party’s on you, so save up
+- A friendlier setup: your avatar waves hello as you type your name, then a short "about you" step you can skip
+
 ## 1.2.1 (11 December 2026)
 
 - Taps can be felt again on iOS 26.5 and later, which stopped the old way of doing it. The keypad, categories, tabs, + and the Today buttons all tick

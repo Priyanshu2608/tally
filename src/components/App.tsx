@@ -29,6 +29,9 @@ import { StatementSheet } from "./StatementSheet";
 import { TransfersSheet } from "./TransfersSheet";
 import { Glance } from "./Glance";
 import { TodayCard } from "./TodayCard";
+import { Avatar } from "./Avatar";
+import { BirthdayCard } from "./BirthdayCard";
+import { birthdayIn, firstName, nudge, type Profile, type Role } from "@/lib/profile";
 import { LedgerDays, TxList } from "./TxList";
 import { useStayOpen } from "./useStayOpen";
 import { Tick } from "./Tick";
@@ -57,21 +60,23 @@ type Open =
 type Toast = { id: number; text: string; undo?: () => void; label?: string } | null;
 const OFFLINE: Extract<Result, { ok: false }> = { ok: false, error: "Couldn't save. Check your connection and try again." };
 
-function Screen({ title, side, active, dir = 0, children }: { title: string; side?: ReactNode; active: boolean; dir?: number; children: ReactNode }) {
+function Screen({ title, side, active, dir = 0, bar, kicker, sub, children }: { title: ReactNode; side?: ReactNode; active: boolean; dir?: number; bar?: string; kicker?: ReactNode; sub?: ReactNode; children: ReactNode }) {
   const [scrolled, setScrolled] = useState(false);
   const onScroll = (e: UIEvent<HTMLElement>) => setScrolled(e.currentTarget.scrollTop > 44);
   return (
     <main className={`screen${dir > 0 ? " from-right" : dir < 0 ? " from-left" : ""}`} hidden={!active} onScroll={onScroll}>
-      <div className={`navbar${scrolled ? " on" : ""}`} aria-hidden="true">{title}</div>
-      <header className="large"><h1>{title}</h1><div className="side">{side}</div></header>
+      <div className={`navbar${scrolled ? " on" : ""}`} aria-hidden="true">{bar ?? title}</div>
+      <header className="large">{kicker ? <div className="titles"><p className="kicker">{kicker}</p><h1>{title}</h1></div> : <h1>{title}</h1>}<div className="side">{side}</div></header>
+      {sub}
       {children}
     </main>
   );
 }
 
-export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[]; quiet: string[]; startDate: string; opening: string | null }) {
+export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[]; quiet: string[]; avatar: string | null; role: Role | null; birthday: string | null; startDate: string; opening: string | null }) {
   const router = useRouter();
-  const [name, setName] = useState(props.name);
+  const [profile, setProfile] = useState<Profile>({ name: props.name, avatar: props.avatar, role: props.role, birthday: props.birthday });
+  const { name } = profile;
   const [lockAfter, setLockAfter] = useState(props.lockAfter);
   const [settings, setSettings] = useState<false | "root" | "categories" | "notifications">(false);
   const [categories, setCategories] = useState(props.categories);
@@ -315,15 +320,15 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
 
   const opened = open?.kind === "card" ? accounts.find((a) => a.id === open.id) : undefined;
   const openedTxs = opened ? sorted.filter((t) => t.accountId === opened.id || t.toAccountId === opened.id) : [];
-  const me = <button className="avatar" aria-label="Settings" onClick={() => setSettings("root")}>{[...name][0]?.toUpperCase()}</button>;
+  const me = <button className="avatar" aria-label="Settings" onClick={() => setSettings("root")}><Avatar avatar={profile.avatar} size={44} /><Tick /></button>;
   const list = { accounts, now, onOpen: openTx, onDelete: deleteTx };
 
   return (
     <CategoriesContext value={categories}>
     <div className={`app${open ? " behind" : ""}`} style={monthTint(now)}>
       <div className="stage" data-tab={tab} inert={open !== null || settings !== false || billsOpen}>
-        <Screen dir={dir} title={showDate(now, { month: "long" })} side={<><p>{showDate(now, { weekday: "short", day: "numeric", month: "short" })}</p>{me}</>} active={tab === "today"}>
-          {welcome || <Today day={<TodayCard txs={sorted} now={now} streak={run} quiet={quietToday} usuals={usual} onAdd={() => setOpen({ kind: "add" })} onQuiet={(on) => void putQuiet(on)} onUsual={again} onDay={() => { haptic(); setPicked(now); }} />} picked={picked} setPicked={setPicked} onCategory={(category) => setOpen({ kind: "category", category, month: monthOf(now) })} onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => go("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => go("ledger")} />}
+        <Screen dir={dir} title={<>Hi, {firstName(name)} <span className="wave" aria-hidden="true">👋</span></>} bar={showDate(now, { month: "long" })} kicker={showDate(now, { weekday: "long", day: "numeric", month: "long" })} sub={<Hello profile={profile} now={now} logged={run.today} streak={run.days} />} side={me} active={tab === "today"}>
+          {welcome || <Today day={<><BirthdayCard birthday={profile.birthday} now={now} name={name} /><TodayCard txs={sorted} now={now} streak={run} quiet={quietToday} usuals={usual} onAdd={() => setOpen({ kind: "add" })} onQuiet={(on) => void putQuiet(on)} onUsual={again} onDay={() => { haptic(); setPicked(now); }} /></>} picked={picked} setPicked={setPicked} onCategory={(category) => setOpen({ kind: "category", category, month: monthOf(now) })} onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => go("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => go("ledger")} />}
         </Screen>
         <Screen dir={dir} title="Ledger" side={me} active={tab === "ledger"}>
           {welcome || <Ledger txs={sorted} list={list} />}
@@ -343,8 +348,8 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       </div>
 
       {settings && (
-        <Settings bills={bills.length} onBills={() => { setSettings(false); setBillsOpen(true); }} start={settings === "root" ? null : settings} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} name={name} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
-          onName={setName} onLockAfter={setLockAfter} onAccount={(account) => setOpen({ kind: "account", account })} onBudget={() => setOpen({ kind: "budget" })} onStatement={() => setOpen({ kind: "statement" })} say={say} onClose={() => setSettings(false)} />
+        <Settings bills={bills.length} onBills={() => { setSettings(false); setBillsOpen(true); }} start={settings === "root" ? null : settings} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} profile={profile} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
+          onProfile={setProfile} onLockAfter={setLockAfter} onAccount={(account) => setOpen({ kind: "account", account })} onBudget={() => setOpen({ kind: "budget" })} onStatement={() => setOpen({ kind: "statement" })} say={say} onClose={() => setSettings(false)} />
       )}
       {billsOpen && (
         <BillsPage dues={dues} found={found} still={open !== null} onBack={() => setBillsOpen(false)}
@@ -450,6 +455,20 @@ function TabBar({ tab, onGo }: { tab: Tab; onGo: (t: Tab) => void }) {
       ))}
     </div>
   );
+}
+
+/** The line under the greeting. Picked after the page has loaded, so it is fresh each time the app opens. */
+function Hello({ profile, now, logged, streak }: { profile: Profile; now: string; logged: boolean; streak: number }) {
+  const [line, setLine] = useState("");
+  const [days] = useState(() => (profile.birthday ? birthdayIn(profile.birthday, now) : null));
+  useEffect(() => {
+    const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date()));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- random, so it can only be chosen in the browser
+    setLine(nudge({ hour, logged, streak, role: profile.role, birthday: days }));
+    // Chosen once per visit, not on every tally.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.role]);
+  return <p className={`hello-line${line ? " shown" : ""}`}>{line || " "}</p>;
 }
 
 type ListProps = { accounts: Account[]; now: string; onOpen: (t: Tx) => void; onDelete: (t: Tx) => void };

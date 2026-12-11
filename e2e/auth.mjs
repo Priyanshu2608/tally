@@ -20,6 +20,17 @@ export default async function auth({ app, browser, step }) {
   await a.tap("Continue");
   await a.has("Enter your name");
   await a.p.type(".big-input", "Asha");
+  await a.has("Hi, Asha!");
+  const face = () => a.p.$eval(".face-button .face", (e) => e.textContent + e.style.background);
+  const before = await face();
+  await a.tap("Pick another avatar", 300);
+  assert.notEqual(await face(), before, "shuffling gives a different avatar");
+  await a.tap("Continue");
+  await a.has("Nice to meet you, Asha");
+  await a.tap("Student", 200);
+  await a.setValue(await a.p.$('input[aria-label="Birthday"]'), "2004-12-17");
+  await a.has("We’ll remind you a week before");
+  const chosen = await face();
   await a.tap("Continue");
   await a.pin("123456");
   await a.has("too easy to guess");
@@ -40,6 +51,11 @@ export default async function auth({ app, browser, step }) {
   await a.has("₹20,000 left");
   await a.add(240, "Food");
   await a.has("₹19,760 left");
+  await a.has("Hi, Asha");
+  await a.has("Your birthday is in 7 days");
+  assert.equal(await a.p.$eval(".side .face", (e) => e.textContent + e.style.background), chosen, "the avatar picked in setup is the one shown");
+  const saved = (await app.db.query(`select role, to_char(birthday, 'YYYY-MM-DD') as birthday from users where name = 'Asha'`)).rows[0];
+  assert.deepEqual(saved, { role: "student", birthday: "2004-12-17" });
   step("onboarding, including picking up after a reload");
 
   await a.c.send("WebAuthn.setUserVerified", { authenticatorId: a.auth, isUserVerified: false });

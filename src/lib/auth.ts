@@ -1,4 +1,5 @@
 import "server-only";
+import type { Role } from "./profile";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -12,7 +13,7 @@ export const MAX_TRIES = 6;
 const GRACE = 45;
 
 export type Setup = "recovery" | "accounts" | "done";
-export type Session = { id: string; userId: string; name: string; lockAfter: number; setup: Setup; open: boolean; passkeys: number };
+export type Session = { id: string; userId: string; name: string; avatar: string | null; role: Role | null; birthday: string | null; lockAfter: number; setup: Setup; open: boolean; passkeys: number };
 
 export class LockedError extends Error {}
 /** A message that is safe to show to the person using the app. */
@@ -56,7 +57,7 @@ export async function readSession(): Promise<Session | null> {
   const token = (await cookies()).get(cookieName((await site()).secure))?.value;
   if (!token) return null;
   const { rows } = await (await db()).query<Session>(
-    `select s.id, s.user_id as "userId", u.name, u.lock_after as "lockAfter", u.setup,
+    `select s.id, s.user_id as "userId", u.name, u.avatar, u.role, to_char(u.birthday, 'YYYY-MM-DD') as birthday, u.lock_after as "lockAfter", u.setup,
             (s.unlocked and s.seen_at > now() - (case when u.setup = 'done' then u.lock_after + ${GRACE} else 1800 end) * interval '1 second') as open,
             (select count(*)::int from passkeys p where p.user_id = u.id) as passkeys
      from sessions s join users u on u.id = s.user_id

@@ -154,6 +154,11 @@ const UPDATES = `
   );
   create index if not exists push_devices_user on push_devices (user_id);
   create table if not exists quiet_days (user_id uuid not null references users(id) on delete cascade, date date not null, primary key (user_id, date));
+  alter table users add column if not exists avatar text;
+  alter table users add column if not exists role text;
+  alter table users add column if not exists birthday date;
+  alter table users alter column avatar set default floor(random() * 20)::int || '.' || floor(random() * 8)::int;
+  update users set avatar = floor(random() * 20)::int || '.' || floor(random() * 8)::int where avatar is null;
 `;
 
 const store = globalThis as unknown as { tallyDb?: Promise<Db> };
@@ -177,7 +182,8 @@ async function hosted(url: string): Promise<Db> {
     }
   };
   // The lock stops two servers starting at once from creating the tables twice.
-  if (!(await pool.query(`select to_regclass('public.quiet_days') as t`)).rows[0].t) {
+  // Run again whenever the newest change is missing. Update this check along with UPDATES.
+  if (!(await pool.query(`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'users' and column_name = 'birthday') as t`)).rows[0].t) {
     await tx(async (q) => {
       await q(`select pg_advisory_xact_lock(7203115)`);
       await q(SCHEMA);
