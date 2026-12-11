@@ -7,6 +7,7 @@
 - Slide along the tab bar to switch tabs
 - Every page sits on a soft glow of colour that changes with the tab, seen through see-through cards; sheets, Settings, lock and setup too
 - Settings rows have coloured icons
+- The title that appears when you scroll fades softly into the page instead of sitting on a hard-edged bar
 - The passcode ring is larger and no longer cut off when Safari's toolbars take up room
 
 ## 1.2.0 (11 December 2026)

@@ -675,7 +675,13 @@ button.row:not(:disabled):active { background: color-mix(in srgb, var(--ink) 6%,
 .race-dot { box-shadow: 0 0 0 3px var(--solid); }
 .segment button[aria-pressed="true"] { color: var(--ink); }
 .segment::before { background: light-dark(#fff, rgb(255 255 255 / .16)); }
-.navbar { background: color-mix(in srgb, var(--paper) 55%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); }
+/* Scrolled: the page fades out under the title instead of meeting a hard edge. The blur is masked to fade the same way. */
+.navbar { height: calc(var(--safe-top) + 74px); padding-top: calc(var(--safe-top) + 13px); place-items: start center; font-size: 1.02rem; letter-spacing: -.01em;
+  background: linear-gradient(to bottom, var(--paper) 0%, color-mix(in srgb, var(--paper) 88%, transparent) 40%, color-mix(in srgb, var(--paper) 45%, transparent) 72%, transparent 100%);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent); mask-image: linear-gradient(to bottom, #000 50%, transparent);
+  transition: opacity .25s ease; }
+.navbar::after { content: none; }
 .pad button:not(.plain):active { background: color-mix(in srgb, var(--tint) 32%, var(--card)); }
 
 /* The passcode ring takes the height that's free, never so small that the dots touch it. */
