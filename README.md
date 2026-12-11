@@ -68,3 +68,132 @@ Web push, with no outside service. On iPhone it works only when Tally is opened 
 - Each cause is sent once. Amounts are left out unless the person turns them on.
 - A device is tied to its sign-in, so signing out stops its notifications.
 - The signing key is derived from `TALLY_SECRET`.
+
+---
+
+# Project handbook
+
+This half of the README is the working context for anyone picking the project up again, person or AI assistant. Read it before changing anything. `CHANGELOG.md` has the user-facing history and `AGENTS.md` has framework notes.
+
+## Where things stand
+
+- **Current version:** 1.3.1, deployed at https://tally-rupee.vercel.app. Pushing to `main` deploys automatically on Vercel (region `sin1`). The deploy runs `npm run check` first.
+- **Release steps:** bump `version` in `package.json` (Settings shows it), add a `CHANGELOG.md` entry in plain words, commit, tag `vX.Y.Z`, push with `--tags`. If the user says "update this release only", amend the current version's notes and move the tag instead of bumping.
+- **Commits:** plain messages like `Tally 1.3.1: …`, with no co-author or "generated with" trailers.
+
+### Versions so far
+
+| Version | What it brought |
+| --- | --- |
+| 1.0.0 | Profiles with passcode, Face ID and recovery code; accounts; quick add; budget; HDFC, ICICI and SBI statement upload; transfers; categories; bills; web push |
+| 1.0.1 / 1.1.0 | Fixes, plus a clearer way of counting what was "spent" (see `calc.ts`) |
+| 1.2.0 | Motion and interaction pass: tabs slide, dial, day folds, swipe to delete, the Today card with streak, "Spent nothing" (no-spend days) and one-tap usual spends |
+| 1.2.1 | Working haptics on iOS, more colour in both themes, the translucent aurora glow on every page, a resized passcode ring, and a soft fade instead of the scrolled title bar |
+| 1.3.0 | Personal profile: avatar, occupation, date of birth, a birthday card and birthday reminders, and an "About you" setup step |
+| 1.3.1 | **Toned down to formal and minimal:** no emoji anywhere, initials avatars, a small "Good evening, Name" greeting, plain wording |
+
+## What the app does
+
+Tabs: **Today**, **Ledger**, **Insights**, **Accounts**, plus the round **+** button for quick add. Settings opens from the avatar.
+
+- **Today:** a "Good morning/afternoon/evening, Name" line above the month, and a dial of the month's spending (drag it to look back over past days). Below it:
+  - a birthday card for the 14 days before a birthday
+  - the Today card, with today's total, a streak flame, "Add a tally" and "Spent nothing", and up to three one-tap "usual" spends
+  - the budget with what's left per day after upcoming bills
+  - bills due, accounts at a glance, and the list for the day picked on the dial
+- **Ledger:** every entry, grouped by day, with search, swipe to delete and undo.
+- **Insights:** spending by category and month.
+- **Accounts:** banks, cards, wallets and cash as cards, with statement upload.
+- **Profile** (Settings, then the name): avatar colour (8 muted tones), name, occupation (Student, Salaried, Business owner, Self-employed, Homemaker, Other) and date of birth.
+- **Notifications:**
+  - morning at 9 am: statements to upload, bills due, birthday notices 7, 1 and 0 days before
+  - evening at 9 pm: a reminder only on days with nothing added and not marked no-spend
+- **Setup:** Hello, then Name, About you (optional), Passcode, Face ID, Recovery code, Accounts and Budget. An interrupted setup resumes where it stopped.
+
+The word for an entry in the UI is "tally" / "tallies".
+
+## Design and tone rules (agreed with the owner)
+
+- **Formal, minimal, professional.**
+  - No emoji anywhere: UI text, notifications or onboarding.
+  - No cutesy or "AI-sounding" copy, no random motivational lines, no confetti.
+  - Use Phosphor icons and quiet typography.
+- **Look:** iPhone-like.
+  - Translucent glass cards (`--card`) over a soft coloured aurora background on every screen (`.stage[data-tab]` sets `--aura-b`/`--aura-c`).
+  - Dark mode is true black with colour coming from the glow.
+  - Category colours come from the icon key (`data-hue` on the glyph svg, mapped in CSS).
+  - Income uses `--good` green.
+- **Motion:** smooth but restrained. Spring easing (`--spring`), directional tab slides, staggered screen entry, folds via `grid-template-rows`.
+- The owner rejects "safe/basic" UI too. The aim is distinctive and premium, but calm.
+
+## Code map
+
+| Path | What it holds |
+| --- | --- |
+| `src/app/page.tsx` | Server entry: reads the session, loads money data, renders `Welcome`, `Locked` or `App` |
+| `src/app/api/morning`, `evening` | Scheduled push functions (see `vercel.json`) |
+| `src/components/App.tsx` | The main client app: tabs, screens, sheets, state, the greeting |
+| `src/components/Welcome.tsx` | Setup and sign-in on a new device |
+| `src/components/Settings.tsx` | Settings and the Profile page |
+| `src/components/TodayCard.tsx`, `BirthdayCard.tsx`, `Dial.tsx`, `TxList.tsx`, `QuickAdd.tsx`, `Sheet.tsx` | Main home pieces |
+| `src/components/AboutYou.tsx`, `Avatar.tsx` | Avatar colour picker, occupation and date-of-birth fields, the initials avatar |
+| `src/components/Tick.tsx` + `src/lib/haptics.ts` | Haptics (see below) |
+| `src/lib/db.ts` | Schema, migrations, data loading. PGlite locally, `pg`/Neon in production |
+| `src/lib/auth.ts`, `auth-actions.ts`, `passkey.ts`, `codes.ts` | Sessions, passcode, Face ID, recovery codes, profile saving |
+| `src/lib/actions.ts` | Server actions for money data. All return `Result<T>` |
+| `src/lib/calc.ts` | Totals, balances, streaks, usual spends, dates. Pure and unit tested |
+| `src/lib/profile.ts` | Avatars (`"0.c"` = colour index), initials, roles, greeting, birthday maths and wording |
+| `src/lib/notices.ts`, `push.ts` | Which notifications to send, and sending them |
+| `src/lib/statement.ts`, `pdf.ts` | Bank statement parsing, in the browser |
+| `src/lib/bills.ts` | Finding repeating payments |
+| `src/app/globals.css` | All styling, plain CSS. Later sections override earlier ones |
+
+## Things that are easy to get wrong
+
+- **Next.js 16.5 is newer than most training data.** Check `node_modules/next/dist/docs/` before relying on an API.
+- **Money is whole paise, dates are India dates** (`Asia/Kolkata`).
+  - Streaks count by the India date an entry was *created*, plus no-spend days.
+  - 19:00 UTC is already tomorrow in India.
+- **Database migrations:** `db.ts` has an idempotent `UPDATES` block. On the hosted database it is skipped when a marker column already exists (currently `users.birthday`). **When you add to `UPDATES`, change that marker** to something the new migration creates, or production won't migrate.
+- **Haptics on iOS 26.5+:**
+  - Only a real finger tap on a `<label>` for an `<input type="checkbox" switch>` produces a tick.
+  - The app mounts one hidden switch (`#tally-tick`, `mountTick()`), and buttons that should tick contain `<Tick />`, a label overlay for it.
+  - Dragging (such as on the dial) cannot produce haptics on iOS. This has been accepted.
+  - On Android `haptic()` uses `navigator.vibrate`.
+- **Hydration:** anything random or clock-dependent (the avatar colour at setup, the greeting hour) is picked in the browser, or marked `suppressHydrationWarning`.
+- **CSS `light-dark()`** only takes colours. For other values that differ in dark mode, use a media query and `[data-theme]`.
+- **Unit tests** run with Node's type stripping, so lib modules imported by tests must use `.ts` extensions in their own imports (for example `import { shiftDay } from "./calc.ts"`).
+- **Face ID passkeys are bound to `tally-rupee.vercel.app`.** Don't change the domain casually.
+
+## Testing
+
+- `npm run check`: types, lint and unit tests (`tests/*.test.ts`).
+- `npm run build && npm run e2e [suite…]`: Puppeteer suites in `e2e/`.
+  - Suites: `auth`, `money`, `bills`, `notifications`, `stability`, `newyear`, `habits`.
+  - Each starts the built app on port 3300 with a fresh database and a fixed clock.
+  - `person(browser, { now: app.now })` needs `now`, or dates break.
+  - Helpers live in `e2e/lib.mjs`. `tap(label)` waits for the element to be stable and reachable. Give buttons an `aria-label` when their text isn't a clean label.
+- Statement tests use invented data only.
+
+## Safety rules
+
+- Never commit `.data/`, `.env*` or any secret. Delete any `.env.local` the Vercel CLI creates.
+- `TALLY_SECRET` must never be rotated or lost (see *Host it*).
+- Statement PDFs and their passwords never leave the device. Only masked details go into reports and tests.
+- Testing against the live site:
+  - use a throwaway profile and delete it afterwards
+  - never send notifications to real people
+
+## Ideas not built yet
+
+These were suggested and are waiting for the owner's go-ahead:
+
+1. Split or lent money (who owes whom)
+2. Savings goals
+3. "Safe to spend" today, and a "hide amounts" privacy toggle
+4. Capturing spends from bank SMS via an iOS Shortcut, and auto-categorising
+5. A month-end review
+
+Open questions for the owner:
+- Should refunds reduce "spent"?
+- Should there be a weekly encrypted backup?
