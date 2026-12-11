@@ -33,5 +33,6 @@ test("greets by the time of day", () => {
   assert.equal(greeting(6), "Good morning");
   assert.equal(greeting(13), "Good afternoon");
   assert.equal(greeting(20), "Good evening");
-  assert.equal(greeting(2), "Good evening");
+  assert.equal(greeting(23), "Good evening");
+  assert.equal(greeting(2), "Hello");
 });

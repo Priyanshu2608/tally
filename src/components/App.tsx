@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowsLeftRight, Bell, CaretDown, CaretRight, ChartBar, FilePdf, Notebook, Plus, SunHorizon, Wallet, WarningCircle, X } from "@phosphor-icons/react";
+import { ArrowsLeftRight, Bell, CaretDown, CaretRight, ChartBar, ChatCircleText, FilePdf, Notebook, Plus, Receipt, SunHorizon, Wallet, WarningCircle, X } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type UIEvent } from "react";
 import { findBills, nextDue, occurrence, shortfalls, stillToCome, whenDue, type Due } from "@/lib/bills";
 import { markQuiet, notABill, orderCategories, refreshMoney, removeAccount, removeBill, removeCategory, removeTx, saveAccount, saveBill, saveBudget, saveCategory, saveTx } from "@/lib/actions";
 import { isOutdated, newId } from "@/lib/browser";
-import { accountRisk, balances, budgetStatus, byCategory, findTransfers, fixedNames, inr, monthOf, newestFirst, shiftMonth, showDate, streak, today, totals, usuals, type Usual } from "@/lib/calc";
+import { accountRisk, balances, budgetStatus, byCategory, daysIn, findTransfers, fixedNames, inr, monthOf, newestFirst, shiftMonth, showDate, streak, today, totals, usuals, type Usual } from "@/lib/calc";
 import { haptic } from "@/lib/haptics";
 import { pushSupport } from "@/lib/push-client";
 import { monthTint } from "@/lib/notes";
@@ -15,7 +15,9 @@ import { OTHER, type Account, type Bill, type Category, type Result, type Tx } f
 import { Dial } from "./Dial";
 import { AccountForm, BudgetForm, TxForm } from "./Forms";
 import { BillForm } from "./BillForm";
-import { BillsPage, DueRow } from "./Bills";
+import { BillsBody, DueRow } from "./Bills";
+import { PaceChart, PatternList, WeekdayChart } from "./InsightsExtra";
+import { pace, patterns, weekdaySpend } from "@/lib/patterns";
 import { PaidSheet } from "./PaidSheet";
 import { CategoryForm } from "./CategoryForm";
 import { CategoriesContext, CategoryIcon, useCategories } from "./icons";
@@ -40,6 +42,7 @@ import { mountTick } from "@/lib/haptics";
 const TABS = [
   { id: "today", label: "Today", Icon: SunHorizon },
   { id: "ledger", label: "Ledger", Icon: Notebook },
+  { id: "bills", label: "Bills", Icon: Receipt },
   { id: "insights", label: "Insights", Icon: ChartBar },
   { id: "accounts", label: "Accounts", Icon: Wallet },
 ] as const;
@@ -78,20 +81,20 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   const [profile, setProfile] = useState<Profile>({ name: props.name, avatar: props.avatar, role: props.role, birthday: props.birthday });
   const { name } = profile;
   const [lockAfter, setLockAfter] = useState(props.lockAfter);
-  const [settings, setSettings] = useState<false | "root" | "categories" | "notifications">(false);
+  const [settings, setSettings] = useState<false | "root" | "categories" | "notifications" | "feedback">(false);
   const [categories, setCategories] = useState(props.categories);
   const [dismissed, setDismissed] = useState(props.dismissed);
   const [bills, setBills] = useState(props.bills);
   const [notBills, setNotBills] = useState(props.notBills);
   const [quiet, setQuiet] = useState(props.quiet);
-  const [billsOpen, setBillsOpen] = useState(props.opening === "bills");
   const [accounts, setAccounts] = useState(props.accounts);
   const [txs, setTxs] = useState(props.txs);
   const [budget, setBudget] = useState(props.budget);
   const [now, setNow] = useState(props.startDate);
-  const [tab, setTab] = useState<Tab>("today");
+  const [tab, setTab] = useState<Tab>(props.opening === "bills" ? "bills" : "today");
   const [dir, setDir] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
+  const hour = useIndiaHour();
   const [open, setOpen] = useState<Open>(props.accounts.length && props.opening === "add" ? { kind: "add" } : props.opening === "statement" ? { kind: "statement" } : null);
   const [saving, setSaving] = useState<Saving | null>(null);
   const afterSave = useRef<() => void>(undefined);
@@ -150,8 +153,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       const to = (e.data as { open?: string } | null)?.open;
       if (!to) return;
       setSettings(false);
-      setBillsOpen(to === "bills");
-      setTab("today");
+      setTab(to === "bills" ? "bills" : "today");
       setOpen(to === "add" ? { kind: "add" } : to === "statement" ? { kind: "statement" } : null);
     };
     navigator.serviceWorker.addEventListener("message", go);
@@ -326,15 +328,22 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   return (
     <CategoriesContext value={categories}>
     <div className={`app${open ? " behind" : ""}`} style={monthTint(now)}>
-      <div className="stage" data-tab={tab} inert={open !== null || settings !== false || billsOpen}>
-        <Screen dir={dir} title={showDate(now, { month: "long" })} kicker={<Greeting name={name} />} side={me} active={tab === "today"}>
-          {welcome || <Today day={<><BirthdayCard birthday={profile.birthday} now={now} name={name} /><TodayCard txs={sorted} now={now} streak={run} quiet={quietToday} usuals={usual} onAdd={() => setOpen({ kind: "add" })} onQuiet={(on) => void putQuiet(on)} onUsual={again} onDay={() => { haptic(); setPicked(now); }} /></>} picked={picked} setPicked={setPicked} onCategory={(category) => setOpen({ kind: "category", category, month: monthOf(now) })} onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => go("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => go("ledger")} />}
+      <div className="stage" data-tab={tab} inert={open !== null || settings !== false}>
+        <Screen dir={dir} title={showDate(now, { month: "long" })} kicker={<Greeting name={name} hour={hour} />} side={me} active={tab === "today"}>
+          {welcome || <Today day={<><BirthdayCard birthday={profile.birthday} now={now} name={name} /><TodayCard txs={sorted} now={now} hour={hour} streak={run} quiet={quietToday} usuals={usual} onAdd={() => setOpen({ kind: "add" })} onQuiet={(on) => void putQuiet(on)} onUsual={again} onDay={(d) => { haptic(); setPicked(d); }} /></>} picked={picked} setPicked={setPicked} onCategory={(category) => setOpen({ kind: "category", category, month: monthOf(now) })} onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => go("bills")} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => go("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => go("ledger")} />}
         </Screen>
         <Screen dir={dir} title="Ledger" side={me} active={tab === "ledger"}>
           {welcome || <Ledger txs={sorted} list={list} />}
         </Screen>
+        <Screen dir={dir} title="Bills" active={tab === "bills"} side={<>{!welcome && <button className="round" aria-label="Add bill" onClick={() => setOpen({ kind: "bill", bill: newBill(), isNew: true })}><Plus size={20} weight="bold" /></button>}{me}</>}>
+          {welcome || <BillsBody dues={dues} found={found} now={now} toCome={toCome}
+            onAdd={() => setOpen({ kind: "bill", bill: newBill(), isNew: true })}
+            onFound={(f) => setOpen({ kind: "bill", isNew: true, bill: newBill({ name: f.name, amount: f.amount, every: f.every, due: occurrence(f.due, f.every, 1), category: f.category, accountId: f.accountId, match: f.match }) })}
+            onNo={async (f) => { const r = await send(() => notABill(f.key)); if (r.ok) take(r.money); else say(r.error); }}
+            onOpen={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} />}
+        </Screen>
         <Screen dir={dir} title="Insights" side={me} active={tab === "insights"}>
-          {welcome || <Insights onEdit={() => setSettings("categories")} txs={sorted} now={now} onCategory={(category, month) => setOpen({ kind: "category", category, month })} />}
+          {welcome || <Insights onFeedback={() => setSettings("feedback")} onEdit={() => setSettings("categories")} txs={sorted} now={now} fixed={fixed} onCategory={(category, month) => setOpen({ kind: "category", category, month })} />}
         </Screen>
         <Screen dir={dir} title="Accounts" active={tab === "accounts"} side={<>{accounts.length > 0 && <button className="round" aria-label="Add account" onClick={() => setOpen({ kind: "account", account: null })}><Plus size={20} weight="bold" /></button>}{me}</>}>
           {welcome}
@@ -348,15 +357,8 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
       </div>
 
       {settings && (
-        <Settings bills={bills.length} onBills={() => { setSettings(false); setBillsOpen(true); }} start={settings === "root" ? null : settings} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} profile={profile} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
+        <Settings bills={bills.length} onBills={() => { setSettings(false); go("bills"); }} start={settings === "root" ? null : settings} onCategory={(category, side) => setOpen({ kind: "edit-category", category, side })} onOrder={putOrder} profile={profile} lockAfter={lockAfter} accounts={accounts} txs={txs} balance={balance} budget={budget} now={now} covered={open !== null}
           onProfile={setProfile} onLockAfter={setLockAfter} onAccount={(account) => setOpen({ kind: "account", account })} onBudget={() => setOpen({ kind: "budget" })} onStatement={() => setOpen({ kind: "statement" })} say={say} onClose={() => setSettings(false)} />
-      )}
-      {billsOpen && (
-        <BillsPage dues={dues} found={found} still={open !== null} onBack={() => setBillsOpen(false)}
-          onAdd={() => setOpen({ kind: "bill", bill: newBill(), isNew: true })}
-          onFound={(f) => setOpen({ kind: "bill", isNew: true, bill: newBill({ name: f.name, amount: f.amount, every: f.every, due: occurrence(f.due, f.every, 1), category: f.category, accountId: f.accountId, match: f.match }) })}
-          onNo={async (f) => { const r = await send(() => notABill(f.key)); if (r.ok) take(r.money); else say(r.error); }}
-          onOpen={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} />
       )}
       {open?.kind === "bill" && <BillForm key={open.bill.id} bill={open.bill} isNew={open.isNew} accounts={accounts} onClose={close} onSave={(b) => putBill(() => saveBill(b))} onDelete={(b) => putBill(() => removeBill(b.id))} />}
       {open?.kind === "paid" && <PaidSheet due={open.due} accounts={accounts} fallback={lastUsed} now={now} onClose={close} onPaid={(p) => payBill(open.due, p)} onSkip={() => void putBill(() => saveBill({ ...open.due.bill, settled: open.due.date, settledOn: now }))} />}
@@ -457,9 +459,22 @@ function TabBar({ tab, onGo }: { tab: Tab; onGo: (t: Tab) => void }) {
   );
 }
 
+const indiaHour = () => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date()));
+
+/** The hour in India, kept current while the app stays open. */
+function useIndiaHour() {
+  const [hour, setHour] = useState(indiaHour);
+  useEffect(() => {
+    const tick = () => setHour(indiaHour());
+    const id = setInterval(tick, 60_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); };
+  }, []);
+  return hour;
+}
+
 /** "Good evening, Asha". The hour is India's, read when the page renders. */
-function Greeting({ name }: { name: string }) {
-  const [hour] = useState(() => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date())));
+function Greeting({ name, hour }: { name: string; hour: number }) {
   return <span suppressHydrationWarning>{greeting(hour)}, {firstName(name)}</span>;
 }
 
@@ -616,7 +631,7 @@ function Ledger({ txs, list }: { txs: Tx[]; list: ListProps }) {
   );
 }
 
-function Insights({ txs, now, onCategory, onEdit }: { onEdit: () => void; txs: Tx[]; now: string; onCategory: (c: string, month: string) => void }) {
+function Insights({ txs, now, fixed, onCategory, onEdit, onFeedback }: { onEdit: () => void; onFeedback: () => void; txs: Tx[]; now: string; fixed: string[]; onCategory: (c: string, month: string) => void }) {
   const current = monthOf(now);
   const [picked, setPicked] = useState(current);
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(current, i - 5));
@@ -630,6 +645,9 @@ function Insights({ txs, now, onCategory, onEdit }: { onEdit: () => void; txs: T
   const limits = new Map(useCategories().flatMap((c) => (c.kind === "spent" && c.budget !== null ? [[c.name, c.budget] as const] : [])));
   const prev = shiftMonth(month, -1);
   const before = month === current ? `${day > 1 ? "1–" : ""}${day} ${showDate(prev, { month: "short" })}` : showDate(prev, { month: "long" });
+  const found = useMemo(() => patterns(txs, month, now, fixed), [txs, month, now, fixed]);
+  const curve = useMemo(() => pace(txs, month, now), [txs, month, now]);
+  const week = useMemo(() => weekdaySpend(txs, month === current ? now : `${month}-${String(daysIn(month)).padStart(2, "0")}`, fixed), [txs, month, current, now, fixed]);
   return (
     <div style={monthTint(month)} className="tinted">
       <p className="figure-label">Spent in {showDate(month, { month: "long" })}</p>
@@ -646,6 +664,19 @@ function Insights({ txs, now, onCategory, onEdit }: { onEdit: () => void; txs: T
         <div><dt>Received</dt><dd>{inr(t.received)}</dd></div>
         <div><dt>{t.received >= t.spent ? "Kept" : "Short by"}</dt><dd>{inr(Math.abs(t.received - t.spent))}</dd></div>
       </dl>
+      <div className="month-head"><h2>What stands out</h2></div>
+      <PatternList items={found} />
+      <aside className="beta-card">
+        <span className="disc"><ChatCircleText size={20} aria-hidden /></span>
+        <p><b>Tally is in beta</b>Are these insights useful? Tell us what’s unclear, or what you’d like to see.</p>
+        <button className="pill-button" onClick={onFeedback}>Send feedback<Tick /></button>
+      </aside>
+      {(curve.current.some((v) => v > 0) || curve.before.some((v) => v > 0)) && (
+        <>
+          <div className="month-head"><h2>Through the month</h2><span className="legend"><span><i className="key-now" />{showDate(month, { month: "short" })}</span><span><i className="key-before" />{showDate(prev, { month: "short" })}</span></span></div>
+          <PaceChart key={month} data={curve} />
+        </>
+      )}
       <div className="month-head"><h2>Where it went</h2><span className="key"><i />{before}</span></div>
       {rows.length ? (
         <ul className="group bars">
@@ -663,6 +694,12 @@ function Insights({ txs, now, onCategory, onEdit }: { onEdit: () => void; txs: T
           ))}
         </ul>
       ) : <p className="quiet">No spending this month.</p>}
+      {week.weeks >= 2 && week.avg.some((v) => v > 0) && (
+        <>
+          <div className="month-head"><h2>By day of the week</h2><span>Last {Math.min(12, week.weeks)} weeks</span></div>
+          <WeekdayChart avg={week.avg} />
+        </>
+      )}
       <button className="link" onClick={onEdit}>Edit categories and budgets</button>
     </div>
   );

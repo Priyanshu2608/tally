@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { person, wait } from "./lib.mjs";
 
+/** 10 December, 7:30 pm in India: late enough in the day to offer "Spent nothing". */
+export const now = "2026-12-10T14:00:00Z";
+
 /** The Today card: a no-spend day, the streak, and adding the usual again with one tap. */
 export default async function habits({ app, browser, step }) {
   const a = await person(browser, { now: app.now });

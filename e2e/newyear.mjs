@@ -12,8 +12,15 @@ export default async function newyear({ app, browser, step }) {
   await a.has("January");
   await a.has("₹3,100 left");
   await a.has("for 31 days");
+  // Just after midnight nothing has been spent yet, so the day isn't offered as a no-spend day.
+  await a.has("Nothing added yet today");
+  await a.has("Spent nothing", false);
   await a.add(310, "Food", { date: "2026-12-31" });
   assert.equal(await a.spent(), "₹0");
+  // Yesterday's spending stays in view until morning.
+  await a.has("Yesterday");
+  await a.has("₹310 spent");
+  await a.has("A new day has started");
   await a.add(100, "Food");
   assert.equal(await a.spent(), "₹100");
   await a.tap("Insights");
@@ -33,6 +40,6 @@ export default async function newyear({ app, browser, step }) {
   // December only holds the 31st, so on day 1 January is ahead by all of its ₹100.
   await a.has("₹100 more");
   await a.has("Most went on");
-  step("the new year starts on India's midnight");
+  step("the new year starts on India's midnight, and yesterday stays in view until morning");
   return [a];
 }

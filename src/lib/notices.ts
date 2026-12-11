@@ -18,7 +18,8 @@ export function morning(book: Book, now: string, amounts: boolean): Notice[] {
 
   const bill = (d: Due, stage: string, text: string) => out.push({ key: `bill:${d.bill.id}:${d.date}:${stage}`, text, open: "bills" });
   for (const d of dues.sort((a, b) => a.date.localeCompare(b.date))) {
-    if (d.days === 0) bill(d, "today", `${d.bill.name}${money(d.amount)} is due today.`);
+    if (d.days === 3 || d.days === 2) bill(d, "ahead", `${d.bill.name}${money(d.amount)} is due in ${d.days} days, on ${showDate(d.date, { weekday: "long", day: "numeric", month: "long" })}.`);
+    else if (d.days === 0) bill(d, "today", `${d.bill.name}${money(d.amount)} is due today.`);
     else if (d.days === 1) bill(d, "soon", `${d.bill.name}${money(d.amount)} is due tomorrow.`);
     else if (d.days <= -2 && d.days >= -10) bill(d, "late", `${d.bill.name}${money(d.amount)} looks overdue. Tick it off if you’ve paid.`);
   }

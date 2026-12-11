@@ -38,7 +38,7 @@ function Line({ label, value, onClick, danger, icon, colour }: { label: string; 
 
 export function Settings({ profile, lockAfter, accounts, txs, balance, budget, now, covered, onProfile, onLockAfter, onAccount, onBudget, onStatement, onBills, bills, onCategory, onOrder, start, say, onClose }: {
   profile: Profile; lockAfter: number; accounts: Account[]; txs: Tx[]; balance: Map<string, number>; budget: number | null; now: string; covered: boolean;
-  onProfile: (p: Profile) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onBills: () => void; bills: number; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | "notifications" | null; say: (t: string) => void; onClose: () => void;
+  onProfile: (p: Profile) => void; onLockAfter: (s: number) => void; onAccount: (a: Account | null) => void; onBudget: () => void; onStatement: () => void; onBills: () => void; bills: number; onCategory: (c: Category | null, kind: Category["kind"]) => void; onOrder: (list: Category[]) => void; start: "categories" | "notifications" | "feedback" | null; say: (t: string) => void; onClose: () => void;
 }) {
   const router = useRouter();
   const [pages, setPages] = useState<Page[]>(start ? [start] : []);

@@ -2,7 +2,7 @@
 
 import { ArrowCounterClockwise, CaretRight, Flame, Leaf, Plus } from "@phosphor-icons/react";
 import type { MouseEvent } from "react";
-import { inr, totals, type Usual } from "@/lib/calc";
+import { inr, shiftDay, totals, type Usual } from "@/lib/calc";
 import type { Tx } from "@/lib/types";
 import { CategoryIcon, TxIcon } from "./icons";
 import { Tick } from "./Tick";
@@ -13,18 +13,25 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * The day so far, in one card: how much, the streak, and the quickest ways to keep it going.
  * It never lists the day's tallies; tapping it turns the dial to today instead.
  */
-export function TodayCard({ txs, now, streak, quiet, usuals, onAdd, onQuiet, onUsual, onDay }: {
+export function TodayCard({ txs, now, hour, streak, quiet, usuals, onAdd, onQuiet, onUsual, onDay }: {
   txs: Tx[];
   now: string;
+  /** The hour in India. "Spent nothing" is only offered once the day is mostly over, and just after midnight yesterday is still shown. */
+  hour: number;
   streak: { days: number; today: boolean };
   quiet: boolean;
   usuals: Usual[];
   onAdd: () => void;
   onQuiet: (on: boolean) => void;
   onUsual: (u: Usual, from: { x: number; y: number }) => void;
-  onDay: () => void;
+  onDay: (date: string) => void;
 }) {
   const mine = txs.filter((t) => t.date === now);
+  const yesterday = shiftDay(now, -1);
+  const before = txs.filter((t) => t.date === yesterday);
+  const y = totals(before);
+  const lateNight = hour < 5;
+  const evening = hour >= 18;
   const t = totals(mine);
   const kinds = [...new Map(mine.map((x) => [x.kind === "transfer" ? "transfer" : `${x.kind}:${x.category}`, x])).values()];
   const flame = streak.days > 0 && (
@@ -40,7 +47,7 @@ export function TodayCard({ txs, now, streak, quiet, usuals, onAdd, onQuiet, onU
   return (
     <section className="pulse">
       {mine.length ? (
-        <button className="pulse-main" onClick={onDay} aria-label={`Today: ${inr(t.spent)} spent, ${plural(mine.length, "tally", "tallies")}. Show on the dial`}>
+        <button className="pulse-main" onClick={() => onDay(now)} aria-label={`Today: ${inr(t.spent)} spent, ${plural(mine.length, "tally", "tallies")}. Show on the dial`}>
           <span className="pulse-text">
             <small>Today {flame}</small>
             <b>{t.spent ? `${inr(t.spent)} spent` : t.received ? `${inr(t.received)} received` : "Money moved"}</b>
@@ -55,16 +62,39 @@ export function TodayCard({ txs, now, streak, quiet, usuals, onAdd, onQuiet, onU
           <span className="pulse-text"><small>Today {flame}</small><b>A no-spend day</b><span>Nicely done.</span></span>
           <button className="round small" aria-label="Undo, I did spend today" onClick={() => onQuiet(false)}><ArrowCounterClockwise size={18} weight="bold" aria-hidden /><Tick /></button>
         </div>
-      ) : (
+      ) : lateNight && before.length ? (
+        <>
+          <button className="pulse-main" onClick={() => onDay(yesterday)} aria-label={`Yesterday: ${inr(y.spent)} spent, ${plural(before.length, "tally", "tallies")}. Show on the dial`}>
+            <span className="pulse-text">
+              <small>Yesterday {flame}</small>
+              <b>{y.spent ? `${inr(y.spent)} spent` : y.received ? `${inr(y.received)} received` : "Money moved"}</b>
+              <span>{plural(before.length, "tally", "tallies")}. A new day has started.</span>
+            </span>
+            <CaretRight className="pulse-caret" size={16} weight="bold" aria-hidden /><Tick />
+          </button>
+          <div className="pulse-actions single"><button className="pill-button" onClick={onAdd}><Plus size={17} weight="bold" aria-hidden />Add something<Tick /></button></div>
+        </>
+      ) : evening ? (
         <div className="pulse-ask">
           <p className="pulse-text">
             <small>Today {flame}</small>
             <b>{streak.days > 1 ? `Keep your ${streak.days}-day streak` : "How did today go?"}</b>
-            <span>Add what you spent, or tell Tally it was a no-spend day.</span>
+            <span>Add what you spent, or mark today as a no-spend day.</span>
           </p>
           <div className="pulse-actions">
             <button className="pill-button strong" onClick={onAdd}><Plus size={17} weight="bold" aria-hidden />Add a tally<Tick /></button>
             <button className="pill-button" onClick={() => onQuiet(true)}><Leaf size={17} weight="fill" aria-hidden />Spent nothing<Tick /></button>
+          </div>
+        </div>
+      ) : (
+        <div className="pulse-ask">
+          <p className="pulse-text">
+            <small>Today {flame}</small>
+            <b>{streak.days > 1 ? `Keep your ${streak.days}-day streak` : "Nothing added yet today"}</b>
+            <span>Add spends as they happen. It takes a few seconds.</span>
+          </p>
+          <div className="pulse-actions">
+            <button className="pill-button strong" onClick={onAdd}><Plus size={17} weight="bold" aria-hidden />Add a tally<Tick /></button>
           </div>
         </div>
       )}

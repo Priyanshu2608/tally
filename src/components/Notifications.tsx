@@ -45,7 +45,7 @@ export function NotificationsPage({ act, say, onBack }: { act: <T extends object
       {state && (state.on || support === "yes") && (
         <>
           <h2 className="group-title">Around 9 am, only if something needs you</h2>
-          <p className="form-hint">Bills due today or tomorrow, accounts that may run low, budgets running out, and a reminder to upload last month’s statement. Each is sent once.</p>
+          <p className="form-hint">Bills three days before they’re due, the day before and on the day, accounts that may run low, budgets running out, and a reminder to upload last month’s statement. Each is sent once.</p>
           <ul className="group settings">
             <Switch label="Evening reminder" hint="Around 9 pm, if you’ve added nothing that day" on={state.evening} onChange={(evening) => void choose({ evening })} />
             <Switch label="Show amounts" hint="Anyone who sees your lock screen can read them" on={state.amounts} onChange={(amounts) => void choose({ amounts })} />

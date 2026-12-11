@@ -13,7 +13,8 @@ export default async function feedback({ app, browser, step }) {
   await a.tap("Android", 200);
   await a.has("Install app");
   await a.tap("Done", 1500);
-  await a.has("How did today go?");
+  await a.has("Nothing added yet today");
+  await a.has("Spent nothing", false);
   step("setup ends by showing how to add Tally to the home screen, for iPhone and Android");
 
   await a.tap("Settings", 800);
@@ -30,6 +31,14 @@ export default async function feedback({ app, browser, step }) {
   assert.match(row.version, /^\d+\.\d+\.\d+$/);
   assert.ok(row.device.length > 3);
   step("a tester can send feedback, with the version and device attached");
+
+  await a.reload();
+  await a.tap("Insights", 900);
+  await a.has("Tally is in beta");
+  await a.tap("Send feedback", 900);
+  await a.has("Tell us what went wrong");
+  assert.ok(await a.p.$("textarea.feedback-text"));
+  step("Insights invites beta feedback, opening straight to the form");
 
   const owner = await browser.createBrowserContext();
   const p = await owner.newPage();

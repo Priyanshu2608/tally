@@ -21,7 +21,10 @@ export default async function bills({ app, browser, step }) {
   await field("Due on", "2026-12-12");
   await field("Paid from", "HDFC");
   await tap("Save", 1000);
-  await tap("Back");
+  await has("Still to pay in December");
+  await has("Due in the next 7 days");
+  await has("three days before");
+  await tap("Today", 900);
   await has("short for 2 bills");
   await has("after ₹12,649 of bills");
   step("warns when an account can't cover what's coming");
@@ -50,5 +53,12 @@ export default async function bills({ app, browser, step }) {
   await tap("Skip this one", 1000);
   await has("Due 12 Jan");
   step("paying and skipping move to the next date");
+
+  await tap("Insights", 900);
+  await has("What stands out");
+  await has("Through the month");
+  await has("By day of the week");
+  await has("Fun is");
+  step("insights explain patterns, not only totals");
   return [a];
 }

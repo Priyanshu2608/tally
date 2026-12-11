@@ -144,7 +144,7 @@ button.row:not(:disabled):active { background: color-mix(in srgb, var(--card) 88
 .dock { position: absolute; z-index: 3; inset: auto 18px max(18px, calc(var(--safe-bottom) - 6px)); display: flex; gap: 10px; }
 .tabs, .add { height: 66px; border-radius: 33px; box-shadow: 0 8px 28px var(--shade), inset 0 0 0 .5px light-dark(rgb(255 255 255 / .9), rgb(255 255 255 / .13)); }
 .tabs { position: relative; flex: 1; display: flex; padding: 4px; background: light-dark(rgb(255 255 255 / .74), rgb(34 37 35 / .74)); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); }
-.tab-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 29px; background: color-mix(in srgb, var(--tint) 17%, transparent); transition: transform .5s var(--spring); }
+.tab-pill { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 5); border-radius: 29px; background: color-mix(in srgb, var(--tint) 17%, transparent); transition: transform .5s var(--spring); }
 .tabs button { position: relative; flex: 1; display: grid; place-items: center; align-content: center; gap: 2px; border-radius: 29px; font-size: 10.5px; font-weight: 550; color: var(--soft); transition: color .2s; }
 .tabs button[aria-current] { color: var(--tint-text); }
 .tabs { touch-action: none; }
@@ -570,6 +570,7 @@ li:not(.open) > .day-fold .row { opacity: 0; }
 .pulse-caret { flex: none; color: var(--soft); opacity: .7; }
 .pulse-ask { padding: 12px 10px 8px 14px; }
 .pulse-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.pulse-actions.single { margin: 2px 8px 8px; }
 .pill-button { flex: 1 1 auto; min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 12px; border-radius: 23px; background: var(--fill); font-size: .95rem; font-weight: 600; white-space: nowrap; transition: transform .4s var(--spring); }
 .pill-button.strong { background: var(--t-deep); color: #fff; }
 .pill-button:active { transform: scale(.95); transition-duration: .12s; }
@@ -762,3 +763,49 @@ button.row:not(:disabled):active { background: color-mix(in srgb, var(--ink) 6%,
 .feedback-admin .kind.idea { color: light-dark(#1f6feb, #8ab4ff); }
 .feedback-admin p { margin-top: 10px; white-space: pre-wrap; line-height: 1.5; }
 .feedback-admin small { display: block; margin-top: 10px; color: var(--soft); }
+
+/* ---------- Insights: patterns and charts ---------- */
+.patterns li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; }
+.patterns li + li { box-shadow: inset 0 1px 0 var(--hair); }
+.patterns .disc { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--fill); color: var(--soft); }
+.patterns li.good .disc { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.patterns li.warn .disc { color: light-dark(#b45309, #f5a524); background: color-mix(in srgb, light-dark(#b45309, #f5a524) 14%, transparent); }
+.patterns b { display: block; font-weight: 600; line-height: 1.3; }
+.patterns small { display: block; margin-top: 3px; color: var(--soft); font-size: .9rem; line-height: 1.4; }
+
+.chart { margin: 0; padding: 14px 14px 10px; border-radius: 24px; background: var(--card); }
+.chart-read { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 1.4em; margin: 0 4px 8px; font-size: .88rem; font-weight: 550; font-variant-numeric: tabular-nums; }
+.chart-read span { display: inline-flex; align-items: center; gap: 7px; }
+.key-now, .key-before { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--tint); }
+.key-before { background: var(--soft); opacity: .6; }
+.legend { display: inline-flex; gap: 14px; font-size: .85rem; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; overflow: visible; }
+.chart svg text { font-size: 10px; fill: var(--soft); font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--hair); stroke-width: 1; }
+.chart .axis { stroke: color-mix(in srgb, var(--soft) 45%, transparent); stroke-width: 1; }
+.chart .now { fill: none; stroke: var(--tint); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .now-area { fill: var(--tint); opacity: .12; }
+.chart .before { fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-dasharray: 4 4; opacity: .7; }
+.chart .cursor { stroke: color-mix(in srgb, var(--soft) 50%, transparent); stroke-width: 1; }
+.chart .dot-now { fill: var(--tint); stroke: var(--solid); stroke-width: 2; }
+.chart .dot-before { fill: var(--soft); stroke: var(--solid); stroke-width: 2; }
+
+.week-bars { display: flex; gap: 6px; }
+.week-bars button { flex: 1; display: grid; gap: 6px; justify-items: center; font-size: .78rem; font-weight: 500; color: var(--soft); }
+.week-bars button > span { width: 100%; height: 110px; display: flex; align-items: flex-end; justify-content: center; }
+.week-bars i { width: 100%; max-width: 30px; border-radius: 4px 4px 2px 2px; background: var(--soft); opacity: .35; transition: opacity .25s, height .6s var(--spring); }
+.week-bars .peak i { background: var(--tint); opacity: .75; }
+.week-bars [aria-pressed="true"] { color: var(--ink); font-weight: 650; }
+.week-bars [aria-pressed="true"] i { opacity: 1; }
+
+/* Five tabs: keep labels on one line on narrow phones. */
+.tabs button { min-width: 0; white-space: nowrap; }
+@media (max-width: 360px) { .tabs button { font-size: 9.5px; } }
+
+/* Beta feedback prompt */
+.beta-card { display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: start; margin-top: 12px; padding: 16px; border-radius: 22px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); }
+.beta-card .disc { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--tint) 16%, transparent); color: var(--tint-text); }
+.beta-card p { color: var(--soft); font-size: .92rem; line-height: 1.4; }
+.beta-card b { display: block; color: var(--ink); font-size: 1rem; font-weight: 600; margin-bottom: 2px; }
+.beta-card .pill-button { grid-column: 2; justify-self: start; }

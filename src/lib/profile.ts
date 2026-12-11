@@ -61,9 +61,9 @@ export function birthdayIn(birthday: string, now: string): number {
   return days;
 }
 
-/** "Good morning", "Good afternoon" or "Good evening", for an hour in India. */
+/** "Good morning", "Good afternoon" or "Good evening" for an hour in India, and a plain "Hello" in the small hours. */
 export function greeting(hour: number): string {
-  return hour >= 4 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening";
+  return hour < 4 ? "Hello" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
 /** What the birthday card and notification say, or null when it isn't close. */

@@ -11,12 +11,16 @@ const NOW = "2026-12-10";
 
 test("quiet days stay quiet", () => assert.deepEqual(morning(book(), NOW, true), []));
 
-test("bills are announced the day before, on the day and once when late", () => {
+test("bills are announced three days ahead, the day before, on the day and once when late", () => {
   const say = (due: string) => morning(book({ bills: [bill({ due })] }), NOW, false).map((n) => n.text);
   assert.deepEqual(say("2026-12-11"), ["Rent is due tomorrow."]);
   assert.deepEqual(say("2026-12-10"), ["Rent is due today."]);
   assert.match(say("2026-12-07")[0], /overdue/);
-  assert.deepEqual(say("2026-12-13"), []);
+  assert.deepEqual(say("2026-12-13"), ["Rent is due in 3 days, on Sunday, 13 December."]);
+  assert.deepEqual(say("2026-12-14"), []);
+  // The early reminder is sent once, even if the morning run is missed and it arrives a day later.
+  const ahead = (now: string) => morning(book({ bills: [bill({ due: "2026-12-13" })] }), now, false)[0].key;
+  assert.equal(ahead("2026-12-10"), ahead("2026-12-11"));
   const key = (now: string) => morning(book({ bills: [bill({ due: "2026-12-07" })] }), now, false)[0].key;
   assert.equal(key("2026-12-10"), key("2026-12-12"));
 });

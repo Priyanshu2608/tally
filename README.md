@@ -78,7 +78,7 @@ This half of the README is the working context for anyone picking the project up
 
 ## Where things stand
 
-- **Current version:** 1.4.0, deployed at https://tally-rupee.vercel.app. Pushing to `main` deploys automatically on Vercel (region `sin1`). The deploy runs `npm run check` first.
+- **Current version:** 1.5.0, deployed at https://tally-rupee.vercel.app. Pushing to `main` deploys automatically on Vercel (region `sin1`). The deploy runs `npm run check` first.
 - **Release steps:** bump `version` in `package.json` (Settings shows it), add a `CHANGELOG.md` entry in plain words, commit, tag `vX.Y.Z`, push with `--tags`. If the user says "update this release only", amend the current version's notes and move the tag instead of bumping.
 - **Commits:** plain messages like `Tally 1.3.1: …`, with no co-author or "generated with" trailers.
 
@@ -92,23 +92,33 @@ This half of the README is the working context for anyone picking the project up
 | 1.2.1 | Working haptics on iOS, more colour in both themes, the translucent aurora glow on every page, a resized passcode ring, and a soft fade instead of the scrolled title bar |
 | 1.3.0 | Personal profile: avatar, occupation, date of birth, a birthday card and birthday reminders, and an "About you" setup step |
 | 1.3.1 | **Toned down to formal and minimal:** no emoji anywhere, initials avatars, a small "Good evening, Name" greeting, plain wording |
+| 1.5.0 | Time-aware Today card ("Spent nothing" only from 6 pm; yesterday shown until 5 am), Bills as its own tab, bill reminders 3 days before, Insights with written patterns and two new charts |
 | 1.4.0 | Beta: install instructions at the end of setup (iPhone and Android, with Chrome's one-tap install), "Add to Home Screen" in Settings, in-app feedback and a private owner page for reading it, larger icons for Android |
 
 ## What the app does
 
-Tabs: **Today**, **Ledger**, **Insights**, **Accounts**, plus the round **+** button for quick add. Settings opens from the avatar.
+Tabs: **Today**, **Ledger**, **Bills**, **Insights**, **Accounts**, plus the round **+** button for quick add. Settings opens from the avatar.
 
 - **Today:** a "Good morning/afternoon/evening, Name" line above the month, and a dial of the month's spending (drag it to look back over past days). Below it:
   - a birthday card for the 14 days before a birthday
-  - the Today card, with today's total, a streak flame, "Add a tally" and "Spent nothing", and up to three one-tap "usual" spends
+  - the Today card, with today's total, a streak flame and up to three one-tap "usual" spends. It changes with the hour in India:
+    - 0–5 am: yesterday's total
+    - 5 am–6 pm: "Nothing added yet today"
+    - from 6 pm: "How did today go?" with "Spent nothing"
   - the budget with what's left per day after upcoming bills
   - bills due, accounts at a glance, and the list for the day picked on the dial
 - **Ledger:** every entry, grouped by day, with search, swipe to delete and undo.
-- **Insights:** spending by category and month.
+- **Bills:** what's still to pay this month, then overdue, next 7 days, later, and repeating payments found in spending.
+- **Insights:**
+  - a six-month strip, and received against kept
+  - "What stands out": written patterns from `src/lib/patterns.ts`, which only appear once there is enough data
+  - a "Through the month" chart comparing with last month
+  - categories against last month
+  - average spending by weekday over 12 weeks
 - **Accounts:** banks, cards, wallets and cash as cards, with statement upload.
 - **Profile** (Settings, then the name): avatar colour (8 muted tones), name, occupation (Student, Salaried, Business owner, Self-employed, Homemaker, Other) and date of birth.
 - **Notifications:**
-  - morning at 9 am: statements to upload, bills due, birthday notices 7, 1 and 0 days before
+  - morning at 9 am: bills 3 days before, the day before, on the day and once if overdue; statements to upload; birthday notices 7, 1 and 0 days before
   - evening at 9 pm: a reminder only on days with nothing added and not marked no-spend
 - **Setup:** Hello, then Name, About you (optional), Passcode, Face ID, Recovery code, Accounts, Budget and Add to Home Screen. The last step is shown only when not already opened from the home screen. An interrupted setup resumes where it stopped.
 
@@ -149,6 +159,7 @@ The word for an entry in the UI is "tally" / "tallies".
 | `src/lib/auth.ts`, `auth-actions.ts`, `passkey.ts`, `codes.ts` | Sessions, passcode, Face ID, recovery codes, profile saving |
 | `src/lib/actions.ts` | Server actions for money data. All return `Result<T>` |
 | `src/lib/calc.ts` | Totals, balances, streaks, usual spends, dates. Pure and unit tested |
+| `src/lib/patterns.ts` + `src/components/InsightsExtra.tsx` | Insight patterns, the month-pace chart and the weekday chart |
 | `src/lib/profile.ts` | Avatars (`"0.c"` = colour index), initials, roles, greeting, birthday maths and wording |
 | `src/lib/notices.ts`, `push.ts` | Which notifications to send, and sending them |
 | `src/lib/statement.ts`, `pdf.ts` | Bank statement parsing, in the browser |

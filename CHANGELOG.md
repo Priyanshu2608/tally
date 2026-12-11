@@ -1,5 +1,25 @@
 # Changes
 
+## 1.5.0 (12 December 2026)
+
+- The Today card follows the clock. "Spent nothing" is offered only from 6 pm, when the day is mostly over. Until then it says "Nothing added yet today"
+- Just after midnight, yesterday's spending stays on the Today card until 5 am, instead of an empty new day
+- Bills has its own tab. It shows what's still to pay this month, then overdue bills, bills due in the next 7 days and later ones, plus repeating payments Tally found
+- Bill reminders now come three days before the due date, then the day before and on the day
+- Insights now explains patterns, not just totals:
+  - spending against the same point last month
+  - an estimate for the month end
+  - categories that rose or fell
+  - small spends adding up
+  - the place you pay most often
+  - weekend and weekday habits
+  - your largest spend
+  - how much of your income you kept
+  - no-spend days
+- New charts: spending through the month against last month (drag to read any day), and average spending by day of the week
+- The greeting says "Hello" in the small hours instead of "Good evening"
+- During the beta, Insights has a "Send feedback" card that opens the feedback form directly
+
 ## 1.4.0 (12 December 2026)
 
 - Setup now ends with step-by-step instructions for adding Tally to the Home Screen, for iPhone and Android. On Android, Chrome's one-tap install is offered when available
