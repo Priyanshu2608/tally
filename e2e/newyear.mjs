@@ -24,7 +24,7 @@ export default async function newyear({ app, browser, step }) {
   await a.has("December 2026");
   await a.has("Food");
   // Days open and close with a tap; only today starts open.
-  const items = () => a.p.$$eval(".day-items .row", (x) => x.length);
+  const items = () => a.p.$$eval(".open .day-items .row", (x) => x.length);
   assert.equal(await items(), 1);
   await a.p.evaluate(() => [...document.querySelectorAll(".day-line")].at(-1).click());
   await wait(400);

@@ -4,9 +4,10 @@ import { ArrowsLeftRight, Bell, CaretDown, CaretRight, ChartBar, FilePdf, Notebo
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import { findBills, nextDue, occurrence, shortfalls, stillToCome, whenDue, type Due } from "@/lib/bills";
-import { notABill, orderCategories, refreshMoney, removeAccount, removeBill, removeCategory, removeTx, saveAccount, saveBill, saveBudget, saveCategory, saveTx } from "@/lib/actions";
+import { markQuiet, notABill, orderCategories, refreshMoney, removeAccount, removeBill, removeCategory, removeTx, saveAccount, saveBill, saveBudget, saveCategory, saveTx } from "@/lib/actions";
 import { isOutdated, newId } from "@/lib/browser";
-import { accountRisk, balances, budgetStatus, byCategory, findTransfers, fixedNames, inr, monthOf, newestFirst, shiftMonth, showDate, today, totals } from "@/lib/calc";
+import { accountRisk, balances, budgetStatus, byCategory, findTransfers, fixedNames, inr, monthOf, newestFirst, shiftMonth, showDate, streak, today, totals, usuals, type Usual } from "@/lib/calc";
+import { haptic } from "@/lib/haptics";
 import { pushSupport } from "@/lib/push-client";
 import { monthTint } from "@/lib/notes";
 import type { Money } from "@/lib/db";
@@ -27,6 +28,7 @@ import { Settings } from "./Settings";
 import { StatementSheet } from "./StatementSheet";
 import { TransfersSheet } from "./TransfersSheet";
 import { Glance } from "./Glance";
+import { TodayCard } from "./TodayCard";
 import { LedgerDays, TxList } from "./TxList";
 import { useStayOpen } from "./useStayOpen";
 
@@ -53,11 +55,11 @@ type Open =
 type Toast = { id: number; text: string; undo?: () => void; label?: string } | null;
 const OFFLINE: Extract<Result, { ok: false }> = { ok: false, error: "Couldn't save. Check your connection and try again." };
 
-function Screen({ title, side, active, children }: { title: string; side?: ReactNode; active: boolean; children: ReactNode }) {
+function Screen({ title, side, active, dir = 0, children }: { title: string; side?: ReactNode; active: boolean; dir?: number; children: ReactNode }) {
   const [scrolled, setScrolled] = useState(false);
   const onScroll = (e: UIEvent<HTMLElement>) => setScrolled(e.currentTarget.scrollTop > 44);
   return (
-    <main className="screen" hidden={!active} onScroll={onScroll}>
+    <main className={`screen${dir > 0 ? " from-right" : dir < 0 ? " from-left" : ""}`} hidden={!active} onScroll={onScroll}>
       <div className={`navbar${scrolled ? " on" : ""}`} aria-hidden="true">{title}</div>
       <header className="large"><h1>{title}</h1><div className="side">{side}</div></header>
       {children}
@@ -65,7 +67,7 @@ function Screen({ title, side, active, children }: { title: string; side?: React
   );
 }
 
-export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[]; startDate: string; opening: string | null }) {
+export function App(props: { name: string; lockAfter: number; accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[]; quiet: string[]; startDate: string; opening: string | null }) {
   const router = useRouter();
   const [name, setName] = useState(props.name);
   const [lockAfter, setLockAfter] = useState(props.lockAfter);
@@ -74,12 +76,15 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   const [dismissed, setDismissed] = useState(props.dismissed);
   const [bills, setBills] = useState(props.bills);
   const [notBills, setNotBills] = useState(props.notBills);
+  const [quiet, setQuiet] = useState(props.quiet);
   const [billsOpen, setBillsOpen] = useState(props.opening === "bills");
   const [accounts, setAccounts] = useState(props.accounts);
   const [txs, setTxs] = useState(props.txs);
   const [budget, setBudget] = useState(props.budget);
   const [now, setNow] = useState(props.startDate);
   const [tab, setTab] = useState<Tab>("today");
+  const [dir, setDir] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(props.accounts.length && props.opening === "add" ? { kind: "add" } : props.opening === "statement" ? { kind: "statement" } : null);
   const [saving, setSaving] = useState<Saving | null>(null);
   const afterSave = useRef<() => void>(undefined);
@@ -98,6 +103,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     setDismissed(m.dismissed);
     setBills(m.bills);
     setNotBills(m.notBills);
+    setQuiet(m.quiet);
   }
   // Coming back to the app: move to the right day, and pick up changes made on another device.
   const covered = useStayOpen(lockAfter, async () => {
@@ -158,6 +164,25 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
   const sorted = useMemo(() => [...txs].sort(newestFirst), [txs]);
   const balance = useMemo(() => balances(accounts, txs), [accounts, txs]);
   const close = useCallback(() => setOpen(null), []);
+  const run = useMemo(() => streak(txs, quiet, now), [txs, quiet, now]);
+  const usual = useMemo(() => usuals(txs, now, fixed), [txs, now, fixed]);
+  const quietToday = quiet.includes(now);
+  const go = (to: Tab) => {
+    if (to === tab) return;
+    haptic();
+    setDir(TABS.findIndex((t) => t.id === to) > TABS.findIndex((t) => t.id === tab) ? 1 : -1);
+    setTab(to);
+  };
+  async function putQuiet(on: boolean) {
+    const day = now;
+    haptic(on);
+    setQuiet((all) => (on ? [...all.filter((d) => d !== day), day] : all.filter((d) => d !== day)));
+    const r = await send(() => markQuiet(day, on));
+    if (!r.ok) {
+      setQuiet((all) => (on ? all.filter((d) => d !== day) : [...all, day]));
+      say(r.error);
+    }
+  }
 
   // Every change shows at once and is put back if the server refuses it.
   async function putTx(tx: Tx, message: string | null, undo?: () => void) {
@@ -184,7 +209,10 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     if (saving) return;
     const tx: Tx = { ...e, toAccountId: null, createdAt: new Date().toISOString() };
     const app = document.querySelector(".app")!.getBoundingClientRect();
-    const show = { amount: e.amount, line: `${e.category}, ${accounts.find((a) => a.id === e.accountId)?.name}`, x: from.x - app.left, y: from.y - app.top };
+    // The first tally of the day extends the streak, which is worth saying out loud.
+    const after = run.today ? null : run.days + 1;
+    const extra = after === null ? undefined : !txs.length ? "Your first tally" : after > 1 ? `${after} days in a row` : undefined;
+    const show = { amount: e.amount, line: `${e.category}, ${accounts.find((a) => a.id === e.accountId)?.name}`, extra, x: from.x - app.left, y: from.y - app.top };
     const paid = accounts.find((a) => a.id === e.accountId);
     const left = (balance.get(e.accountId) ?? 0) - e.amount;
     const over = budget !== null && monthOf(e.date) === monthOf(now) && e.kind === "spent" ? budgetStatus([...txs, tx], budget, now, fixed) : null;
@@ -200,9 +228,14 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     const [ok] = await Promise.all([putTx(tx, null), new Promise((r) => setTimeout(r, 380))]);
     if (!ok) return setSaving(null);
     close();
+    haptic(true);
     afterSave.current = () => say(breach ?? `${inr(e.amount)} ${e.kind === "spent" ? "spent on" : "received as"} ${e.category}`, () => void dropTx(tx, "Tally removed"));
     setSaving({ ...show, state: "saved" });
   }
+  const again = (u: Usual, from: { x: number; y: number }) => {
+    haptic();
+    void quickSave({ id: newId(), kind: "spent", amount: u.amount, accountId: u.accountId, category: u.category, date: now, note: u.note }, from);
+  };
   const finishSave = () => {
     setSaving(null);
     afterSave.current?.();
@@ -286,16 +319,16 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     <CategoriesContext value={categories}>
     <div className={`app${open ? " behind" : ""}`} style={monthTint(now)}>
       <div className="stage" inert={open !== null || settings !== false || billsOpen}>
-        <Screen title={showDate(now, { month: "long" })} side={<><p>{showDate(now, { weekday: "short", day: "numeric", month: "short" })}</p>{me}</>} active={tab === "today"}>
-          {welcome || <Today onCategory={(category) => setOpen({ kind: "category", category, month: monthOf(now) })} onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => setTab("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => setTab("ledger")} />}
+        <Screen dir={dir} title={showDate(now, { month: "long" })} side={<><p>{showDate(now, { weekday: "short", day: "numeric", month: "short" })}</p>{me}</>} active={tab === "today"}>
+          {welcome || <Today day={<TodayCard txs={sorted} now={now} streak={run} quiet={quietToday} usuals={usual} onAdd={() => setOpen({ kind: "add" })} onQuiet={(on) => void putQuiet(on)} onUsual={again} onDay={() => { haptic(); setPicked(now); }} />} picked={picked} setPicked={setPicked} onCategory={(category) => setOpen({ kind: "category", category, month: monthOf(now) })} onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => go("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => go("ledger")} />}
         </Screen>
-        <Screen title="Ledger" side={me} active={tab === "ledger"}>
+        <Screen dir={dir} title="Ledger" side={me} active={tab === "ledger"}>
           {welcome || <Ledger txs={sorted} list={list} />}
         </Screen>
-        <Screen title="Insights" side={me} active={tab === "insights"}>
+        <Screen dir={dir} title="Insights" side={me} active={tab === "insights"}>
           {welcome || <Insights onEdit={() => setSettings("categories")} txs={sorted} now={now} onCategory={(category, month) => setOpen({ kind: "category", category, month })} />}
         </Screen>
-        <Screen title="Accounts" active={tab === "accounts"} side={<>{accounts.length > 0 && <button className="round" aria-label="Add account" onClick={() => setOpen({ kind: "account", account: null })}><Plus size={20} weight="bold" /></button>}{me}</>}>
+        <Screen dir={dir} title="Accounts" active={tab === "accounts"} side={<>{accounts.length > 0 && <button className="round" aria-label="Add account" onClick={() => setOpen({ kind: "account", account: null })}><Plus size={20} weight="bold" /></button>}{me}</>}>
           {welcome}
           <Accounts accounts={accounts} balance={balance} onCard={(id) => setOpen({ kind: "card", id })} onTransfer={newTransfer} onStatement={() => setOpen({ kind: "statement" })} />
         </Screen>
@@ -304,13 +337,13 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
           <div className="tabs">
             <span className="tab-pill" style={{ transform: `translateX(${tabIndex * 100}%)` }} />
             {TABS.map(({ id, label, Icon }) => (
-              <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>
+              <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}>
                 <Icon size={25} weight={tab === id ? "fill" : "regular"} aria-hidden />
                 {label}
               </button>
             ))}
           </div>
-          <button className="add" aria-label="New tally" onClick={() => setOpen(accounts.length ? { kind: "add" } : { kind: "account", account: null })}><Plus size={27} weight="bold" aria-hidden /></button>
+          <button className={`add${accounts.length && !run.today && !quietToday ? " calling" : ""}`} aria-label="New tally" onClick={() => setOpen(accounts.length ? { kind: "add" } : { kind: "account", account: null })}><Plus size={27} weight="bold" aria-hidden /></button>
         </nav>
       </div>
 
@@ -375,8 +408,7 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
 
 type ListProps = { accounts: Account[]; now: string; onOpen: (t: Tx) => void; onDelete: (t: Tx) => void };
 
-function Today({ onCategory, onNotify, dues, found, toCome, onBills, onDue, onPaid, txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { onCategory: (c: string) => void; onNotify: () => void; dues: Due[]; found: number; toCome: number; onBills: () => void; onDue: (d: Due) => void; onPaid: (d: Due) => void; fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void }) {
-  const [picked, setPicked] = useState<string | null>(null);
+function Today({ day: card, picked, setPicked, onCategory, onNotify, dues, found, toCome, onBills, onDue, onPaid, txs, balance, budget, list, fixed, transfers, onTransfers, onInsights, onAccount, onBudget, onAll }: { onCategory: (c: string) => void; onNotify: () => void; dues: Due[]; found: number; toCome: number; onBills: () => void; onDue: (d: Due) => void; onPaid: (d: Due) => void; fixed: string[]; transfers: number; onTransfers: () => void; onInsights: () => void; balance: Map<string, number>; onAccount: (id: string) => void; txs: Tx[]; budget: number | null; list: ListProps; onBudget: () => void; onAll: () => void; day: ReactNode; picked: string | null; setPicked: (d: string | null) => void }) {
   const { now } = list;
   const day = picked && monthOf(picked) === monthOf(now) && picked <= now ? picked : null;
   const soon = dues.filter((d) => d.days <= 7);
@@ -386,6 +418,7 @@ function Today({ onCategory, onNotify, dues, found, toCome, onBills, onDue, onPa
       <Dial txs={txs} now={now} selected={day} onSelect={setPicked} />
       {!day && <Risks dues={dues} txs={txs} list={list} fixed={fixed} balance={balance} onAccount={onAccount} onInsights={onInsights} />}
       {!day && transfers > 0 && <button className="risk calm" onClick={onTransfers}><ArrowsLeftRight size={24} weight="bold" aria-hidden /><span><b>{transfers === 1 ? "Is this a transfer?" : `Are these ${transfers} transfers?`}</b>Money you move between your own accounts isn’t spending.</span></button>}
+      {!day && card}
       {!day && <Budget toCome={toCome} fixed={fixed} txs={txs} budget={budget} now={now} onOpen={onBudget} />}
       {!day && <NotifyOffer onOpen={onNotify} />}
       {!day && soon.length > 0 && (
@@ -399,7 +432,7 @@ function Today({ onCategory, onNotify, dues, found, toCome, onBills, onDue, onPa
           {shown.length ? <TxList {...list} txs={shown} /> : <p className="quiet centre">Nothing spent or received this day.</p>}
           <button className="link" onClick={() => setPicked(null)}>Back to the whole month</button>
         </>
-      ) : txs.length ? <Glance txs={txs} now={now} fixed={fixed} onCategory={onCategory} onLedger={onAll} /> : <p className="quiet centre">Tap + to add your first tally.</p>}
+      ) : txs.length > 0 && <Glance txs={txs} now={now} fixed={fixed} onCategory={onCategory} onLedger={onAll} />}
       {!day && found > 0 && <button className="wide gap-top" onClick={onBills}>{found === 1 ? "1 repeating payment found" : `${found} repeating payments found`}<CaretRight size={16} weight="bold" aria-hidden /></button>}
     </>
   );

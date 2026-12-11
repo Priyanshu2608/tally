@@ -3,6 +3,7 @@
 import { Backspace, CalendarBlank } from "@phosphor-icons/react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { newId } from "@/lib/browser";
+import { haptic } from "@/lib/haptics";
 import { dayName, inr, pressKey, toPaise } from "@/lib/calc";
 import type { Account } from "@/lib/types";
 import { AccountPicker } from "./AccountPicker";
@@ -55,22 +56,29 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
 
   const choose = (category: string, e: MouseEvent<HTMLElement>) => {
     const amount = toPaise(value);
-    if (!amount) return setNudge((n) => n + 1);
+    if (!amount) {
+      haptic(true);
+      return setNudge((n) => n + 1);
+    }
     const box = e.currentTarget.getBoundingClientRect();
     onSave({ id, kind, amount, accountId, category, date: date && date <= now ? date : now, note: note.trim() || null }, { x: box.left + box.width / 2, y: box.top + 27 });
   };
 
   return (
-    <Sheet title="New tally" onClose={onClose} action={accounts.length > 1 && <button className="text-button" onClick={onTransfer}>Transfer</button>}>
+    <Sheet className={`q-${kind}`} title="New tally" onClose={onClose} action={accounts.length > 1 && <button className="text-button" onClick={onTransfer}>Transfer</button>}>
       <div className="quick">
         <div className="segment" role="group" aria-label="Spent or received">
           {(["spent", "received"] as const).map((k) => (
-            <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "spent" ? "Spent" : "Received"}</button>
+            <button key={k} aria-pressed={kind === k} onClick={() => { if (k !== kind) haptic(); setKind(k); }}>{k === "spent" ? "Spent" : "Received"}</button>
           ))}
         </div>
 
         <div className="quick-amount" aria-live="polite">
-          <p key={nudge} style={{ fontSize: value.length > 7 ? 44 : undefined }} className={`${value ? "" : "blank"}${nudge ? " nudge" : ""}`}><span>₹</span>{grouped(value)}</p>
+          <p key={nudge} style={{ fontSize: value.length > 7 ? 44 : undefined }} className={`${value ? "" : "blank"}${nudge ? " nudge" : ""}`}>
+            <span className="cur">{kind === "received" ? "+₹" : "₹"}</span>
+            {/* Keyed by position, so only the digit just typed springs in. */}
+            {[...grouped(value)].map((c, i) => <span key={i} className="ch">{c}</span>)}
+          </p>
           {nudge > 0 && !toPaise(value) && <span className="sr">Type an amount first</span>}
         </div>
 
@@ -91,7 +99,7 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
 
         <div className="keypad">
           {KEYS.map((k) => (
-            <button key={k} aria-label={k === "del" ? "Delete digit" : k === "." ? "Decimal point" : k} onClick={() => setValue((v) => pressKey(v, k))}>
+            <button key={k} aria-label={k === "del" ? "Delete digit" : k === "." ? "Decimal point" : k} onClick={() => { haptic(); setValue((v) => pressKey(v, k)); }}>
               {k === "del" ? (
                 <Backspace size={28} aria-hidden />
               ) : k}

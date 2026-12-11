@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { dailySpend, inr, showDate, stripScale } from "@/lib/calc";
 import { engrave, swell } from "@/lib/notes";
+import { haptic } from "@/lib/haptics";
 import type { Tx } from "@/lib/types";
 import { Rolling } from "./Rolling";
 
@@ -95,13 +96,17 @@ export function Dial({ txs, now, selected, onSelect }: { txs: Tx[]; now: string;
           e.currentTarget.setPointerCapture(e.pointerId);
           const day = at(e);
           start.current = { day, was: selected, moved: false };
+          if (day !== selected) haptic();
           onSelect(day);
         }}
         onPointerMove={(e) => {
           if (!start.current) return;
           const day = at(e);
           if (day !== start.current.day) start.current.moved = true;
-          if (day !== selected) onSelect(day);
+          if (day === selected) return;
+          // A tick for every day passed, like turning a picker wheel.
+          haptic();
+          onSelect(day);
         }}
         onPointerUp={() => {
           const s = start.current;

@@ -1,5 +1,14 @@
 # Changes
 
+## 1.2.0 (11 December 2026)
+
+- A Today card: how much went out today, a streak of days you kept up, and one tap for "Spent nothing"
+- What you buy again and again, like the same chai, can be added again with one tap
+- The first tally of the day says how long your streak is; the + button breathes until something is added
+- Taps you can feel on iPhone: keypad, tabs, turning the dial, choosing an account, swipe to delete
+- Smoother motion: tabs slide in from their side, cards settle in, days in the Ledger fold open and shut, charts draw themselves, switches glide
+- The evening reminder stays quiet on a day marked as no-spend
+
 ## 1.1.0 (11 December 2026)
 
 - Home compares this month with last month, and shows where most money went and how many days had no spending

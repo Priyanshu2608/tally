@@ -199,3 +199,38 @@ export function toCsv(accounts: Account[], txs: Tx[]): string {
   );
   return ["Date,Type,Amount (INR),Account,To account,Category,Note", ...rows].join("\r\n");
 }
+
+/** The India date a tally was added on, which is not always the date it happened. */
+export const addedOn = (tx: Tx) => today(new Date(tx.createdAt));
+
+/**
+ * Days in a row on which something was added, or the day was marked as spending nothing.
+ * Counted by when things were added, so importing a statement doesn't make up a streak. Today still counts as open until it ends.
+ */
+export function streak(txs: Tx[], quiet: string[], now: string): { days: number; today: boolean } {
+  const active = new Set(quiet);
+  for (const t of txs) active.add(addedOn(t));
+  let day = active.has(now) ? now : shiftDay(now, -1);
+  let days = 0;
+  while (active.has(day)) {
+    days++;
+    day = shiftDay(day, -1);
+  }
+  return { days, today: active.has(now) };
+}
+
+export type Usual = { kind: "spent"; category: string; amount: number; accountId: string; note: string | null; times: number };
+
+/** What gets spent over and over, such as the same tea or the same metro fare, offered back as one tap. Rent and other fixed costs are left out. */
+export function usuals(txs: Tx[], now: string, fixed: string[], limit = 3): Usual[] {
+  const since = shiftDay(now, -45);
+  const seen = new Map<string, Usual>();
+  for (const t of txs) {
+    if (t.kind !== "spent" || !t.category || t.date < since || fixed.includes(t.category)) continue;
+    const key = `${t.category}|${t.amount}|${t.accountId}|${t.note ?? ""}`;
+    const u = seen.get(key);
+    if (u) u.times++;
+    else seen.set(key, { kind: "spent", category: t.category, amount: t.amount, accountId: t.accountId, note: t.note, times: 1 });
+  }
+  return [...seen.values()].filter((u) => u.times >= 2).sort((a, b) => b.times - a.times || a.amount - b.amount).slice(0, limit);
+}

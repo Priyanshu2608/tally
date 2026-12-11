@@ -355,6 +355,20 @@ export async function notABill(key: string): Promise<Result<{ money: Money }>> {
   });
 }
 
+/** A day marked as having nothing to add, which keeps the streak going. Only today or yesterday can be marked. */
+export async function markQuiet(date: string, on: boolean): Promise<Result> {
+  return run(async () => {
+    const { userId } = await requireOpen();
+    const day = z.iso.date().parse(date);
+    const now = today();
+    if (day !== now && day !== shiftDay(now, -1)) throw new Problem("Only today or yesterday can be marked.");
+    const { query } = await db();
+    if (on) await query(`insert into quiet_days (user_id, date) values ($1, $2) on conflict do nothing`, [userId, day]);
+    else await query(`delete from quiet_days where user_id = $1 and date = $2`, [userId, day]);
+    return {};
+  });
+}
+
 /** Picks up changes made on another device. */
 export async function refreshMoney(): Promise<Result<Money>> {
   return run(async () => loadMoney((await requireOpen()).userId));

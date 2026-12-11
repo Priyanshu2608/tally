@@ -3,6 +3,7 @@
 import { CaretUp, CheckCircle, Circle } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { inr } from "@/lib/calc";
+import { haptic } from "@/lib/haptics";
 import { accountTint } from "@/lib/notes";
 import type { Account } from "@/lib/types";
 import { AccountIcon } from "./icons";
@@ -38,6 +39,7 @@ export function AccountPicker({ accounts, balance, label, value, onChange }: {
   }, [open]);
 
   const pick = (id: string) => {
+    haptic();
     if (!open) return setOpen(true);
     onChange(id);
     // Let the tick land before the row travels.

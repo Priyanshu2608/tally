@@ -34,6 +34,7 @@ test("statements are asked for early in the month, the evening nudge only on emp
   assert.equal(evening(book(), NOW).length, 1);
   assert.equal(evening(book({ txs: [tx()] }), NOW).length, 0);
   assert.equal(evening(book({ accounts: [] }), NOW).length, 0);
+  assert.equal(evening(book({ quiet: [NOW] }), NOW).length, 0);
 });
 
 test("several notices arrive as one", () => {

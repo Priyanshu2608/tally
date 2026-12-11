@@ -4,7 +4,7 @@ import type { Account, Bill, Category, Tx } from "./types.ts";
 
 /** `key` names the cause. Each cause is sent once, so a warning never repeats day after day. */
 export type Notice = { key: string; text: string; open: "bills" | "today" | "statement" | "add" };
-type Book = { accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; bills: Bill[] };
+type Book = { accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; bills: Bill[]; quiet?: string[] };
 
 const names = (list: string[]) => (list.length < 3 ? list.join(" and ") : `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`);
 
@@ -48,9 +48,9 @@ export function morning(book: Book, now: string, amounts: boolean): Notice[] {
   return out;
 }
 
-/** The evening nudge, only when nothing has been recorded for today. */
+/** The evening nudge, only when nothing has been recorded for today and the day wasn't marked as spending nothing. */
 export function evening(book: Book, now: string): Notice[] {
-  return book.accounts.length && !book.txs.some((t) => t.date === now) ? [{ key: `evening:${now}`, text: "Spent anything today? It takes a few seconds to add.", open: "add" }] : [];
+  return book.accounts.length && !book.txs.some((t) => t.date === now) && !book.quiet?.includes(now) ? [{ key: `evening:${now}`, text: "Spent anything today? It takes a few seconds to add.", open: "add" }] : [];
 }
 
 /** Several notices become one notification. */

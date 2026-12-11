@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountRisk, balances, budgetStatus, byCategory, dailySpend, dayName, daysIn, findTransfers, inr, pressKey, quietDays, runningSpend, shiftMonth, stripScale, toCsv, toPaise, today, totals } from "../src/lib/calc.ts";
+import { accountRisk, balances, budgetStatus, byCategory, dailySpend, dayName, daysIn, findTransfers, inr, pressKey, quietDays, runningSpend, shiftMonth, streak, stripScale, toCsv, usuals, toPaise, today, totals } from "../src/lib/calc.ts";
 import type { Account, Tx } from "../src/lib/types.ts";
 
 const FIXED = ["Rent", "Bills"];
@@ -110,4 +110,25 @@ test("running totals and no-spend days", () => {
   assert.deepEqual(runningSpend(txs, "2026-12", 5), [0, 100, 100, 150, 150]);
   assert.deepEqual(quietDays(txs, "2026-12-05"), { quiet: 2, of: 4 });
   assert.deepEqual(quietDays([...txs, tx({ date: "2026-11-01" })], "2026-12-05"), { quiet: 3, of: 5 });
+});
+
+test("counts a streak by the days things were added, not the days they happened", () => {
+  // 18:30 UTC is midnight in India, so something added at 19:00 UTC on the 9th counts for the 10th.
+  const added = (day: string, at = "06:00") => tx({ id: day + at, date: "2026-11-01", createdAt: `2026-12-${day}T${at}:00.000Z` });
+  assert.deepEqual(streak([added("08"), added("09")], [], "2026-12-10"), { days: 2, today: false });
+  assert.deepEqual(streak([added("08"), added("09"), added("09", "19:00")], ["2026-12-07"], "2026-12-10"), { days: 4, today: true });
+  assert.deepEqual(streak([added("08")], ["2026-12-10"], "2026-12-10"), { days: 1, today: true });
+  assert.deepEqual(streak([added("07")], [], "2026-12-10"), { days: 0, today: false });
+});
+
+test("offers back what is spent again and again, leaving out fixed costs", () => {
+  const list = [
+    tx({ id: "1", amount: 2000, note: "Chai" }), tx({ id: "2", amount: 2000, note: "Chai" }), tx({ id: "3", amount: 2000, note: "Chai" }),
+    tx({ id: "4", amount: 6000, category: "Travel" }), tx({ id: "5", amount: 6000, category: "Travel" }),
+    tx({ id: "6", amount: 1500000, category: "Rent" }), tx({ id: "7", amount: 1500000, category: "Rent" }),
+    tx({ id: "8", amount: 9900 }),
+    tx({ id: "9", amount: 2000, note: "Chai", date: "2026-09-01" }),
+  ];
+  const u = usuals(list, "2026-12-10", FIXED);
+  assert.deepEqual(u.map((x) => [x.category, x.amount, x.note, x.times]), [["Food", 2000, "Chai", 3], ["Travel", 6000, null, 2]]);
 });

@@ -153,6 +153,7 @@ const UPDATES = `
     created_at timestamptz not null default now()
   );
   create index if not exists push_devices_user on push_devices (user_id);
+  create table if not exists quiet_days (user_id uuid not null references users(id) on delete cascade, date date not null, primary key (user_id, date));
 `;
 
 const store = globalThis as unknown as { tallyDb?: Promise<Db> };
@@ -176,7 +177,7 @@ async function hosted(url: string): Promise<Db> {
     }
   };
   // The lock stops two servers starting at once from creating the tables twice.
-  if (!(await pool.query(`select to_regclass('public.push_devices') as t`)).rows[0].t) {
+  if (!(await pool.query(`select to_regclass('public.quiet_days') as t`)).rows[0].t) {
     await tx(async (q) => {
       await q(`select pg_advisory_xact_lock(7203115)`);
       await q(SCHEMA);
@@ -210,11 +211,11 @@ export function db(): Promise<Db> {
   return store.tallyDb;
 }
 
-export type Money = { accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[] };
+export type Money = { accounts: Account[]; txs: Tx[]; budget: number | null; categories: Category[]; dismissed: string[]; bills: Bill[]; notBills: string[]; quiet: string[] };
 
 export async function loadMoney(userId: string): Promise<Money> {
   const { query } = await db();
-  const [a, t, u, c, n, b, x] = await Promise.all([
+  const [a, t, u, c, n, b, x, q] = await Promise.all([
     query<Account>(`select id, name, type, last4, opening::float8 as opening, min_balance::float8 as min from accounts where user_id = $1 order by created_at, id`, [userId]),
     query<Tx>(
       `select id, kind, amount::float8 as amount, account_id as "accountId", to_account_id as "toAccountId", category, note,
@@ -227,6 +228,7 @@ export async function loadMoney(userId: string): Promise<Money> {
     query<{ key: string }>(`select out_id || ':' || in_id as key from not_transfers where user_id = $1`, [userId]),
     query<Bill>(`select id, name, amount::float8 as amount, every, to_char(due, 'YYYY-MM-DD') as due, category, account_id as "accountId", match, to_char(settled, 'YYYY-MM-DD') as settled, to_char(settled_on, 'YYYY-MM-DD') as "settledOn" from bills where user_id = $1 order by name`, [userId]),
     query<{ key: string }>(`select key from not_bills where user_id = $1`, [userId]),
+    query<{ date: string }>(`select to_char(date, 'YYYY-MM-DD') as date from quiet_days where user_id = $1 and date > current_date - 400 order by date`, [userId]),
   ]);
-  return { accounts: a.rows, txs: t.rows, budget: u.rows[0]?.budget ?? null, categories: c.rows, dismissed: n.rows.map((r) => r.key), bills: b.rows, notBills: x.rows.map((r) => r.key) };
+  return { accounts: a.rows, txs: t.rows, budget: u.rows[0]?.budget ?? null, categories: c.rows, dismissed: n.rows.map((r) => r.key), bills: b.rows, notBills: x.rows.map((r) => r.key), quiet: q.rows.map((r) => r.date) };
 }

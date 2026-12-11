@@ -3,6 +3,7 @@
 import { CaretDown } from "@phosphor-icons/react";
 import { useRef, useState, type PointerEvent } from "react";
 import { dayName, inr, showDate, totals } from "@/lib/calc";
+import { haptic } from "@/lib/haptics";
 import type { Account, Tx } from "@/lib/types";
 import { TxIcon } from "./icons";
 
@@ -25,7 +26,11 @@ function Row({ tx, detail, plain, onOpen, onDelete }: { plain?: boolean; tx: Tx;
       setDragging(true);
       e.currentTarget.setPointerCapture(e.pointerId);
     }
-    setX(Math.min(0, d.from + dx));
+    const next = Math.min(0, d.from + dx);
+    // Felt once as the row passes the point where letting go deletes it.
+    const edge = e.currentTarget.clientWidth * 0.6;
+    if ((-x > edge) !== (-next > edge)) haptic(-next > edge);
+    setX(next);
   };
   const end = (e: PointerEvent<HTMLElement>) => {
     const d = drag.current;
@@ -80,17 +85,18 @@ export function LedgerDays({ txs, accounts, now, openAll, onOpen, onDelete }: Pr
         const label = showDate(d.date, { weekday: "long", day: "numeric", month: "long" });
         return (
           <li key={d.date} className={open ? "open" : undefined}>
-            <button className="day-line" aria-expanded={open} aria-label={`${label}, ${t.spent ? `${inr(t.spent)} spent` : "nothing spent"}`} onClick={() => setTouched({ ...touched, [d.date]: !open })}>
+            <button className="day-line" aria-expanded={open} aria-label={`${label}, ${t.spent ? `${inr(t.spent)} spent` : "nothing spent"}`} onClick={() => { haptic(); setTouched({ ...touched, [d.date]: !open }); }}>
               <span className="day-date"><b>{Number(d.date.slice(8))}</b><small>{d.date === now ? "Today" : showDate(d.date, { weekday: "short" })}</small></span>
               <span className="day-kinds" aria-hidden="true">{kinds.slice(0, 4).map((x) => <i key={x.id}><TxIcon tx={x} size={15} /></i>)}{kinds.length > 4 && <em>+{kinds.length - 4}</em>}</span>
               <span className="day-sum">{t.received > 0 && <small>+{inr(t.received)}</small>}{t.spent > 0 && <b>{inr(t.spent)}</b>}{!t.spent && !t.received && <small className="moved">Moved</small>}</span>
               <CaretDown className="day-caret" size={14} weight="bold" aria-hidden />
             </button>
-            {open && (
+            {/* Always there, so it can fold open and shut smoothly. Closed, it is out of reach. */}
+            <div className="day-fold" inert={!open}>
               <ul className="day-items">
                 {d.items.map((x) => <Row key={x.id} tx={x} plain onOpen={() => onOpen(x)} onDelete={() => onDelete(x)} detail={x.kind === "transfer" ? `${name.get(x.accountId)} to ${name.get(x.toAccountId ?? "")}` : [x.note && x.category, accounts.length > 1 && name.get(x.accountId)].filter(Boolean).join(", ")} />)}
               </ul>
-            )}
+            </div>
           </li>
         );
       })}
