@@ -1,5 +1,13 @@
 # Changes
 
+## 1.4.0 (12 December 2026)
+
+- Setup now ends with step-by-step instructions for adding Tally to the Home Screen, for iPhone and Android. On Android, Chrome's one-tap install is offered when available
+- Settings has "Add to Home Screen" for anyone who hasn't yet
+- Beta testers can send feedback from Settings: something's wrong, an idea, or other. The app version and type of phone go with it, never any money data
+- A private feedback page for the owner, opened with a secret key
+- Larger app icons, so Android can install Tally like an app
+
 ## 1.3.1 (11 December 2026)
 
 - A calmer, more professional look: no emoji anywhere in the app

@@ -24,6 +24,7 @@ Without `DATABASE_URL`, data lives in `.data/` (embedded Postgres, ignored by gi
 | `TALLY_SECRET` | Yes | `openssl rand -hex 32`. **Never change or lose it:** every passcode and recovery code depends on it |
 | `APP_URL` | Not on Vercel | The exact public address, such as `https://tally.example.com` |
 | `INVITE_CODE` | No | If set, new people need this code to create a profile |
+| `FEEDBACK_KEY` | No | At least 16 characters. Opens the private feedback list at `/feedback?key=…`. Without it the page doesn't exist |
 
 ### On Vercel
 
@@ -77,7 +78,7 @@ This half of the README is the working context for anyone picking the project up
 
 ## Where things stand
 
-- **Current version:** 1.3.1, deployed at https://tally-rupee.vercel.app. Pushing to `main` deploys automatically on Vercel (region `sin1`). The deploy runs `npm run check` first.
+- **Current version:** 1.4.0, deployed at https://tally-rupee.vercel.app. Pushing to `main` deploys automatically on Vercel (region `sin1`). The deploy runs `npm run check` first.
 - **Release steps:** bump `version` in `package.json` (Settings shows it), add a `CHANGELOG.md` entry in plain words, commit, tag `vX.Y.Z`, push with `--tags`. If the user says "update this release only", amend the current version's notes and move the tag instead of bumping.
 - **Commits:** plain messages like `Tally 1.3.1: …`, with no co-author or "generated with" trailers.
 
@@ -91,6 +92,7 @@ This half of the README is the working context for anyone picking the project up
 | 1.2.1 | Working haptics on iOS, more colour in both themes, the translucent aurora glow on every page, a resized passcode ring, and a soft fade instead of the scrolled title bar |
 | 1.3.0 | Personal profile: avatar, occupation, date of birth, a birthday card and birthday reminders, and an "About you" setup step |
 | 1.3.1 | **Toned down to formal and minimal:** no emoji anywhere, initials avatars, a small "Good evening, Name" greeting, plain wording |
+| 1.4.0 | Beta: install instructions at the end of setup (iPhone and Android, with Chrome's one-tap install), "Add to Home Screen" in Settings, in-app feedback and a private owner page for reading it, larger icons for Android |
 
 ## What the app does
 
@@ -108,7 +110,12 @@ Tabs: **Today**, **Ledger**, **Insights**, **Accounts**, plus the round **+** bu
 - **Notifications:**
   - morning at 9 am: statements to upload, bills due, birthday notices 7, 1 and 0 days before
   - evening at 9 pm: a reminder only on days with nothing added and not marked no-spend
-- **Setup:** Hello, then Name, About you (optional), Passcode, Face ID, Recovery code, Accounts and Budget. An interrupted setup resumes where it stopped.
+- **Setup:** Hello, then Name, About you (optional), Passcode, Face ID, Recovery code, Accounts, Budget and Add to Home Screen. The last step is shown only when not already opened from the home screen. An interrupted setup resumes where it stopped.
+
+- **Feedback (beta):**
+  - Settings → Send feedback stores a kind (problem, idea or other), the message, the app version and a short device description in the `feedback` table. Limit 20 a day per person.
+  - The owner reads it at `/feedback?key=FEEDBACK_KEY` (`src/app/feedback/page.tsx`, `src/lib/feedback.ts`).
+- **Android:** works the same as on iPhone. Install from Chrome's menu or the one-tap prompt (captured early in `layout.tsx`). Notifications work even in the browser. Fingerprint passkeys replace Face ID, and haptics use `navigator.vibrate`.
 
 The word for an entry in the UI is "tally" / "tallies".
 
@@ -154,7 +161,7 @@ The word for an entry in the UI is "tally" / "tallies".
 - **Money is whole paise, dates are India dates** (`Asia/Kolkata`).
   - Streaks count by the India date an entry was *created*, plus no-spend days.
   - 19:00 UTC is already tomorrow in India.
-- **Database migrations:** `db.ts` has an idempotent `UPDATES` block. On the hosted database it is skipped when a marker column already exists (currently `users.birthday`). **When you add to `UPDATES`, change that marker** to something the new migration creates, or production won't migrate.
+- **Database migrations:** `db.ts` has an idempotent `UPDATES` block. On the hosted database it is skipped when a marker column already exists (currently the `feedback` table). **When you add to `UPDATES`, change that marker** to something the new migration creates, or production won't migrate.
 - **Haptics on iOS 26.5+:**
   - Only a real finger tap on a `<label>` for an `<input type="checkbox" switch>` produces a tick.
   - The app mounts one hidden switch (`#tally-tick`, `mountTick()`), and buttons that should tick contain `<Tick />`, a label overlay for it.
@@ -169,7 +176,8 @@ The word for an entry in the UI is "tally" / "tallies".
 
 - `npm run check`: types, lint and unit tests (`tests/*.test.ts`).
 - `npm run build && npm run e2e [suite…]`: Puppeteer suites in `e2e/`.
-  - Suites: `auth`, `money`, `bills`, `notifications`, `stability`, `newyear`, `habits`.
+  - Suites: `auth`, `money`, `bills`, `notifications`, `stability`, `newyear`, `habits`, `feedback`.
+  - Setup in tests ends on the install step, so `finish()` taps Done.
   - Each starts the built app on port 3300 with a fresh database and a fixed clock.
   - `person(browser, { now: app.now })` needs `now`, or dates break.
   - Helpers live in `e2e/lib.mjs`. `tap(label)` waits for the element to be stable and reachable. Give buttons an `aria-label` when their text isn't a clean label.

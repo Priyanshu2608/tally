@@ -731,3 +731,34 @@ button.row:not(:disabled):active { background: color-mix(in srgb, var(--ink) 6%,
 .birthday-field input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; }
 .birthday-field:has(:focus-visible) { outline: 2px solid var(--tint); }
 .push-body .fields + .group-title { margin-top: 22px; }
+
+/* ---------- Install guide ---------- */
+.install-guide { display: grid; gap: 16px; margin-top: 18px; }
+.install-guide .segment { justify-self: start; }
+.install-steps { display: grid; gap: 2px; padding: 6px 0; border-radius: 20px; background: var(--card); list-style: none; }
+.install-steps li { display: flex; align-items: flex-start; gap: 14px; padding: 12px 18px; line-height: 1.4; }
+.install-steps li + li { box-shadow: inset 0 1px 0 var(--hair); }
+.install-steps .n { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--fill); font-size: .8rem; font-weight: 650; color: var(--soft); }
+.inline-icon { display: inline-block; vertical-align: -3px; margin: 0 2px; color: var(--tint-text); }
+.install-now { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+
+/* ---------- Feedback ---------- */
+.feedback-text { width: 100%; margin-top: 14px; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--card); color: inherit; font: inherit; font-size: max(16px, 1rem); line-height: 1.45; resize: vertical; outline: none; box-shadow: inset 0 0 0 1px var(--hair); }
+.feedback-text:focus { box-shadow: inset 0 0 0 2px var(--tint); }
+.push-body form > .form-hint:first-child { margin-top: 0; margin-bottom: 14px; }
+
+.feedback-admin { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
+.feedback-admin h1 { font-size: 2rem; font-weight: 700; letter-spacing: -.03em; }
+.feedback-admin .lede { margin-top: 6px; color: var(--soft); }
+.feedback-admin nav { display: inline-flex; margin: 20px 0; }
+.feedback-admin nav a { padding: 6px 14px; border-radius: 16px; color: var(--soft); text-decoration: none; font-weight: 550; }
+.feedback-admin nav a[aria-current] { background: var(--card); color: var(--ink); }
+.feedback-admin ol { display: grid; gap: 12px; list-style: none; padding: 0; }
+.feedback-admin li { padding: 16px 18px; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); }
+.feedback-admin header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.feedback-admin time { margin-left: auto; font-size: .85rem; color: var(--soft); }
+.feedback-admin .kind { padding: 2px 10px; border-radius: 10px; font-size: .78rem; font-weight: 600; background: var(--fill); }
+.feedback-admin .kind.problem { color: light-dark(#b42318, #ff8a80); }
+.feedback-admin .kind.idea { color: light-dark(#1f6feb, #8ab4ff); }
+.feedback-admin p { margin-top: 10px; white-space: pre-wrap; line-height: 1.5; }
+.feedback-admin small { display: block; margin-top: 10px; color: var(--soft); }

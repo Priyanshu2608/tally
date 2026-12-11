@@ -9,6 +9,13 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "portrait",
     background_color: "#eef0ec",
     theme_color: "#eef0ec",
-    icons: [{ src: "/apple-icon", sizes: "180x180", type: "image/png" }],
+    id: "/",
+    description: "Know where every rupee goes, and what’s left.",
+    icons: [
+      { src: "/apple-icon", sizes: "180x180", type: "image/png" },
+      { src: "/app-icon/192", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/app-icon/512", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/app-icon/512", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
   };
 }

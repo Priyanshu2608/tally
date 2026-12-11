@@ -25,7 +25,7 @@ export async function startApp(now = "2026-12-10T12:00:00Z") {
     cwd: path.join(here, ".."),
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, TEST_NOW: now, NODE_OPTIONS: `--require ${path.join(here, "clock.cjs")}`, DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5544/postgres", APP_URL: URL_, TALLY_SECRET: "test-only-secret-test-only-secret-00", INVITE_CODE: "" },
+    env: { ...process.env, TEST_NOW: now, NODE_OPTIONS: `--require ${path.join(here, "clock.cjs")}`, DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5544/postgres", APP_URL: URL_, TALLY_SECRET: "test-only-secret-test-only-secret-00", INVITE_CODE: "", FEEDBACK_KEY: "test-feedback-key-0123456789" },
   });
   const log = [];
   for (const s of [server.stdout, server.stderr]) s.on("data", (d) => log.push(String(d)));
@@ -148,6 +148,8 @@ export async function person(browser, { now, face = false, width = 393, height =
     await tap("Continue");
     if (budget) await p.type(".big-money input", String(budget));
     await tap(budget ? "Finish" : "Skip for now", 1500);
+    await has("Add Tally to your Home Screen");
+    await tap("Done", 1500);
   };
   /** The whole quick-add flow. */
   const add = async (amount, category, { from, note, date, received, settle = 2500 } = {}) => {

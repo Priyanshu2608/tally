@@ -13,6 +13,8 @@ import type { Account, Result, Tx } from "@/lib/types";
 import { Engraving } from "./Engraving";
 import { AccountForm } from "./Forms";
 import { InstallHint } from "./InstallHint";
+import { InstallSteps } from "./InstallSteps";
+import { installed } from "@/lib/install";
 import { NewPasscode } from "./Passcode";
 import { NoteCard } from "./NoteCard";
 import { RecoveryCode } from "./RecoveryCode";
@@ -22,8 +24,8 @@ import { AboutFields, type AboutValue } from "./AboutYou";
 import { randomAvatar } from "@/lib/profile";
 import { today } from "@/lib/calc";
 
-type Step = "hello" | "name" | "about" | "pass" | "face" | "recovery" | "accounts" | "budget" | "signin" | "code" | "newpass";
-const ORDER: Step[] = ["name", "about", "pass", "face", "recovery", "accounts", "budget"];
+type Step = "hello" | "name" | "about" | "pass" | "face" | "recovery" | "accounts" | "budget" | "install" | "signin" | "code" | "newpass";
+const ORDER: Step[] = ["name", "about", "pass", "face", "recovery", "accounts", "budget", "install"];
 const OFFLINE: Result = { ok: false, error: "Couldn't connect. Check your internet and try again." };
 
 function StayOpen() {
@@ -82,7 +84,9 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
     });
   }, [step, recovery]);
 
-  const finish = () => act(() => advanceSetup("done"), () => router.refresh());
+  // Setup is saved as finished first, so leaving at the install step loses nothing.
+  const done = () => (installed() ? router.refresh() : go("install"));
+  const finish = () => act(() => advanceSetup("done"), done);
   const afterRecovery = () => (saved.length ? finish() : act(() => advanceSetup("accounts"), () => go("accounts")));
   const signInFace = () => act(openWithPasskey, () => router.refresh());
 
@@ -180,7 +184,7 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
       e.preventDefault();
       const paise = toPaise(budget);
       if (!paise) return setError("Enter an amount, such as 25000, or skip this.");
-      void act(() => saveBudget(paise), () => void advanceSetup("done").catch(() => null).then(() => router.refresh()));
+      void act(() => saveBudget(paise), () => void advanceSetup("done").catch(() => null).then(done));
     };
     body = (
       <form className="step-form" onSubmit={save}>
@@ -189,6 +193,14 @@ export function Welcome({ setup, accounts: saved, txs: savedTxs, passkeys, month
         <Problem text={error} />
         <div className="step-end"><button className="primary" disabled={busy}>Finish</button><button type="button" className="link" disabled={busy} onClick={finish}>Skip for now</button></div>
       </form>
+    );
+  } else if (step === "install") {
+    body = (
+      <>
+        <div className="step-text"><h1>Add Tally to your Home Screen</h1><p>It then opens full screen like any other app, and can send you reminders.</p></div>
+        <div className="step-scroll"><InstallSteps onInstalled={() => router.refresh()} /></div>
+        <div className="step-end"><button className="primary" onClick={() => router.refresh()}>Done</button></div>
+      </>
     );
   } else if (step === "signin") {
     body = (

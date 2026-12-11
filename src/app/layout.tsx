@@ -20,7 +20,8 @@ export const viewport: Viewport = {
 };
 
 // Runs before first paint so a manually chosen theme never flashes the other one.
-const themeScript = `try{var t=localStorage.getItem("tally-theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=t==="dark"?"#000000":"#eef0ec"})}}catch(e){}`;
+// Also keeps Android Chrome's install offer, which fires early, for the install step to use.
+const themeScript = `addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__tallyInstall=e});try{var t=localStorage.getItem("tally-theme");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=t==="dark"?"#000000":"#eef0ec"})}}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

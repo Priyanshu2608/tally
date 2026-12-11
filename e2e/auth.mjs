@@ -136,6 +136,8 @@ export default async function auth({ app, browser, step }) {
   await b.has("Save your recovery code");
   assert.notEqual(await code(b), codeB);
   await b.tap("I’ve saved it", 1200);
+  await b.has("Add Tally to your Home Screen");
+  await b.tap("Done", 1500);
   await b.has("December");
   step("six wrong tries sign out, and the recovery code gets back in");
 

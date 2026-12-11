@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CaretRight, CircleHalf, DownloadSimple, FilePdf, LockSimple, Plus, Receipt, ShieldCheck, Tag, Target, Wallet, type Icon } from "@phosphor-icons/react";
+import { Bell, CaretRight, ChatCircleText, CircleHalf, DeviceMobile, DownloadSimple, FilePdf, LockSimple, Plus, Receipt, ShieldCheck, Tag, Target, Wallet, type Icon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { changePasscode, checkNewPasscode, deleteProfile, loadSecurity, lockNow, provePasscodeNow, removePasskey, replaceRecovery, saveProfile, setLockAfter, signOut, signOutOthers, type Security } from "@/lib/auth-actions";
@@ -18,11 +18,14 @@ import { NotificationsPage } from "./Notifications";
 import { NewPasscode, Passcode } from "./Passcode";
 import { Push } from "./Push";
 import { RecoveryCode } from "./RecoveryCode";
+import { InstallSteps } from "./InstallSteps";
+import { sendFeedback } from "@/lib/feedback-actions";
+import { describeDevice, installed } from "@/lib/install";
 
 const LOCKS = [[0, "Straight away"], [60, "After 1 minute"], [300, "After 5 minutes"], [900, "After 15 minutes"]] as const;
 const OFFLINE: Result = { ok: false, error: "Couldn't connect. Check your internet and try again." };
 type Ask = { title: string; hint: string; run: (passcode: string) => Promise<Result> };
-type Page = "name" | "accounts" | "categories" | "notifications" | "security" | "passcode" | "recovery" | "leave" | "delete" | "ask";
+type Page = "feedback" | "install" | "name" | "accounts" | "categories" | "notifications" | "security" | "passcode" | "recovery" | "leave" | "delete" | "ask";
 
 /** A coloured square with a white glyph, as in the iPhone's own Settings. */
 function Badge({ icon: I, colour }: { icon: Icon; colour: string }) {
@@ -43,6 +46,11 @@ export function Settings({ profile, lockAfter, accounts, txs, balance, budget, n
   const [side, setSide] = useState<Category["kind"]>("spent");
   const { name } = profile;
   const [typed, setTyped] = useState(name);
+  const [note, setNote] = useState<{ kind: "problem" | "idea" | "other"; message: string }>({ kind: "problem", message: "" });
+  const [sending, setSending] = useState(false);
+  const [atHome, setAtHome] = useState(true);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser knows how it was opened
+  useEffect(() => setAtHome(installed()), []);
   const [about, setAbout] = useState<AboutValue>({ avatar: profile.avatar ?? randomAvatar(), role: profile.role, birthday: profile.birthday });
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? "auto");
   const [security, setSecurity] = useState<Security | null>(null);
@@ -86,7 +94,35 @@ export function Settings({ profile, lockAfter, accounts, txs, balance, budget, n
   const others = security?.sessions.filter((s) => !s.here) ?? [];
   const when = (d: string) => (d === now ? "today" : showDate(d, { day: "numeric", month: "short", year: "numeric" }));
 
+  const send = async () => {
+    if (sending) return;
+    if (note.message.trim().length < 3) return say("Write a few words first.");
+    setSending(true);
+    const r = await act(() => sendFeedback({ ...note, device: describeDevice() }));
+    setSending(false);
+    if (r.ok) { setNote({ kind: "problem", message: "" }); pop(); say("Thank you. Your feedback was sent."); }
+  };
+
   const show: Record<Page, () => ReactNode> = {
+    feedback: () => (
+      <Push key="feedback" title="Send feedback" onBack={pop} side={<button className="text-button strong" disabled={sending} onClick={send}>Send</button>}>
+        <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <p className="form-hint">Tally is in beta. Tell us what went wrong, what felt confusing, or what you’d like to see.</p>
+          <div className="roles" role="group" aria-label="Type of feedback">
+            {([["problem", "Something’s wrong"], ["idea", "An idea"], ["other", "Other"]] as const).map(([k, l]) => (
+              <button type="button" key={k} aria-pressed={note.kind === k} onClick={() => setNote({ ...note, kind: k })}>{l}</button>
+            ))}
+          </div>
+          <textarea className="feedback-text" aria-label="Your feedback" maxLength={4000} rows={7} placeholder={note.kind === "problem" ? "What happened, and what did you expect?" : note.kind === "idea" ? "What would make Tally more useful for you?" : "Your message"} value={note.message} onChange={(e) => setNote({ ...note, message: e.target.value })} />
+          <p className="form-hint">Your name, app version and type of phone are sent with it. Never your balances or entries.</p>
+        </form>
+      </Push>
+    ),
+    install: () => (
+      <Push key="install" title="Add to Home Screen" onBack={pop}>
+        <InstallSteps onInstalled={() => { setAtHome(true); pop(); say("Tally was added to your home screen"); }} />
+      </Push>
+    ),
     name: () => (
       <Push key="name" title="Profile" onBack={pop} side={<button className="text-button strong" onClick={saveName}>Save</button>}>
         <form onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
@@ -191,6 +227,10 @@ export function Settings({ profile, lockAfter, accounts, txs, balance, budget, n
         <ul className="group settings">
           <li className="row"><Badge icon={CircleHalf} colour="#c48a00" /><span className="set-label">Theme</span><div className="segment" role="group" aria-label="Theme">{["auto", "light", "dark"].map((t) => <button key={t} aria-pressed={theme === t} onClick={() => { setTheme(t); applyTheme(t); }}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div></li>
           {txs.length > 0 && <Line icon={DownloadSimple} colour="#16a0b5" label="Export everything" onClick={exportCsv} />}
+        </ul>
+        <ul className="group settings">
+          <Line icon={ChatCircleText} colour="#3a7bd5" label="Send feedback" onClick={() => push("feedback")} />
+          {!atHome && <Line icon={DeviceMobile} colour="#5b6470" label="Add to Home Screen" onClick={() => push("install")} />}
         </ul>
         <ul className="group settings">
           <Line label="Sign out" danger onClick={() => push("leave")} />

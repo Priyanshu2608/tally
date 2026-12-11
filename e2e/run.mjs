@@ -2,7 +2,7 @@
 import { chrome, startApp } from "./lib.mjs";
 import { makeStatements } from "./statements.mjs";
 
-const names = process.argv.slice(2).length ? process.argv.slice(2) : ["auth", "money", "bills", "notifications", "stability", "newyear", "habits"];
+const names = process.argv.slice(2).length ? process.argv.slice(2) : ["auth", "money", "bills", "notifications", "stability", "newyear", "habits", "feedback"];
 const statements = await makeStatements();
 let failed = 0;
 for (const name of names) {

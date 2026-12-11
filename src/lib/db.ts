@@ -159,6 +159,16 @@ const UPDATES = `
   alter table users add column if not exists birthday date;
   alter table users alter column avatar set default floor(random() * 20)::int || '.' || floor(random() * 8)::int;
   update users set avatar = floor(random() * 20)::int || '.' || floor(random() * 8)::int where avatar is null;
+  create table if not exists feedback (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null references users(id) on delete cascade,
+    kind text not null,
+    message text not null,
+    version text not null default '',
+    device text not null default '',
+    created_at timestamptz not null default now()
+  );
+  create index if not exists feedback_created on feedback (created_at desc);
 `;
 
 const store = globalThis as unknown as { tallyDb?: Promise<Db> };
@@ -183,7 +193,7 @@ async function hosted(url: string): Promise<Db> {
   };
   // The lock stops two servers starting at once from creating the tables twice.
   // Run again whenever the newest change is missing. Update this check along with UPDATES.
-  if (!(await pool.query(`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'users' and column_name = 'birthday') as t`)).rows[0].t) {
+  if (!(await pool.query(`select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'feedback') as t`)).rows[0].t) {
     await tx(async (q) => {
       await q(`select pg_advisory_xact_lock(7203115)`);
       await q(SCHEMA);
