@@ -1,5 +1,13 @@
 # Changes
 
+## 1.6.0 (12 December 2026)
+
+- Money details are now stored encrypted (AES-256-GCM): account names, last four digits, balances and limits, every amount and note, bills, budgets and feedback messages. A copy of the database on its own can't be read
+- Each encrypted value is tied to its own row, so it can't be copied onto another row
+- Bank statement lines are kept only as fingerprints, so duplicates are still spotted without the figures being readable
+- Existing data is encrypted automatically when the new version starts, and reads exactly as before
+- Dates of birth, dates, category names and profile names stay readable, because the app needs them to sort and search
+
 ## 1.5.0 (12 December 2026)
 
 - The Today card follows the clock. "Spent nothing" is offered only from 6 pm, when the day is mostly over. Until then it says "Nothing added yet today"

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { URL_, person, wait } from "./lib.mjs";
+import { URL_, opened, person, wait } from "./lib.mjs";
 
 /** The end of setup explains installing, and beta testers can send feedback that the owner can read. */
 export default async function feedback({ app, browser, step }) {
@@ -25,9 +25,12 @@ export default async function feedback({ app, browser, step }) {
   await a.p.type("textarea.feedback-text", "Please add a way to split bills with friends.");
   await a.tap("Send", 1200);
   await a.has("Thank you. Your feedback was sent.");
-  const row = (await app.db.query(`select kind, message, version, device from feedback`)).rows[0];
+  const raw = (await app.db.query(`select message, sealed from feedback`)).rows[0];
+  assert.equal(raw.message, null, "feedback text is stored encrypted");
+  assert.match(raw.sealed, /^v1\./);
+  const row = (await opened(app.db, "feedback"))[0];
   assert.equal(row.kind, "idea");
-  assert.equal(row.message, "Please add a way to split bills with friends.");
+  assert.equal(row.value, "Please add a way to split bills with friends.");
   assert.match(row.version, /^\d+\.\d+\.\d+$/);
   assert.ok(row.device.length > 3);
   step("a tester can send feedback, with the version and device attached");

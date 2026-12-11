@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { person, wait } from "./lib.mjs";
+import { opened } from "./lib.mjs";
 
 export default async function stability({ app, browser, step }) {
   const a = await person(browser, { now: app.now });
@@ -40,7 +41,7 @@ export default async function stability({ app, browser, step }) {
   assert.match(await p.$eval(".quick-amount", (e) => e.innerText), /222/);
   await p.setOfflineMode(false);
   await tap("Food", 2700);
-  assert.equal((await app.db.query("select count(*)::int n from transactions where amount = 22200")).rows[0].n, 1);
+  assert.equal((await opened(app.db, "transactions")).filter((t) => t.amount === 22200).length, 1);
   step("a failed save keeps what was typed, and retrying saves it once");
 
   await tap("Ledger");

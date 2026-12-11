@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { person, wait } from "./lib.mjs";
+import { opened } from "./lib.mjs";
 
 export default async function money({ app, browser, step, statements }) {
   const a = await person(browser, { now: app.now });
@@ -52,7 +53,7 @@ export default async function money({ app, browser, step, statements }) {
   await tap("Not on statement");
   await tap("Delete tally", 900);
   await tap("Undo", 1200);
-  assert.equal((await app.db.query("select gap from transactions where note = 'Not on statement'")).rows[0].gap, true);
+  assert.equal((await opened(app.db, "transactions", "gap")).filter((t) => t.note === "Not on statement").length, 1);
   step("the stand-in entry survives delete and undo");
 
   await tap("Today");
@@ -126,5 +127,20 @@ export default async function money({ app, browser, step, statements }) {
   await tap("Close");
   await wait(300);
   step("the balance limit warns before saving");
+
+  // Nothing readable about money reaches the database: amounts, names, notes, balances and statement figures are all sealed.
+  const plain = (await app.db.query(`select
+    (select count(*) from accounts where name is not null or opening is not null or last4 is not null or min_balance is not null) +
+    (select count(*) from transactions where amount is not null or note is not null or sealed not like 'v1.%') +
+    (select count(*) from bills where name is not null or amount is not null) +
+    (select count(*) from categories where budget is not null) +
+    (select count(*) from users where budget is not null) +
+    (select count(*) from statement_lines where key like '%|%') as n`)).rows[0].n;
+  assert.equal(Number(plain), 0);
+  const dump = JSON.stringify((await app.db.query("select * from transactions")).rows) + JSON.stringify((await app.db.query("select * from accounts")).rows);
+  const names = (await opened(app.db, "accounts")).map((x) => x.name);
+  assert.ok(names.length && names.every((n) => typeof n === "string" && n.length), "but the app can still read it");
+  for (const n of [...names, "Not on statement"]) assert.ok(!dump.includes(n), `"${n}" is stored readable`);
+  step("money details are stored encrypted");
   return [a];
 }

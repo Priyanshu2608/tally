@@ -40,7 +40,7 @@ export default async function bills({ app, browser, step }) {
   await a.p.setOfflineMode(false);
   await a.reload();
   await has("Due in 5 days");
-  assert.equal((await app.db.query("select count(*)::int n from bills where settled is not null and name = 'Netflix'")).rows[0].n, 0);
+  assert.equal((await app.db.query("select count(*)::int n from bills where settled is not null")).rows[0].n, 0);
   step("a payment that wasn't saved doesn't tick the bill off");
 
   await tap("Mark Netflix as paid");

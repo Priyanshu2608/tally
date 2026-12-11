@@ -21,7 +21,7 @@ Without `DATABASE_URL`, data lives in `.data/` (embedded Postgres, ignored by gi
 | Variable | Needed | Value |
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | Any Postgres. Tables are created on first start |
-| `TALLY_SECRET` | Yes | `openssl rand -hex 32`. **Never change or lose it:** every passcode and recovery code depends on it |
+| `TALLY_SECRET` | Yes | `openssl rand -hex 32`. **Never change or lose it:** every passcode, recovery code and all stored money data depend on it. Without it the data can't be decrypted |
 | `APP_URL` | Not on Vercel | The exact public address, such as `https://tally.example.com` |
 | `INVITE_CODE` | No | If set, new people need this code to create a profile |
 | `FEEDBACK_KEY` | No | At least 16 characters. Opens the private feedback list at `/feedback?key=…`. Without it the page doesn't exist |
@@ -78,7 +78,7 @@ This half of the README is the working context for anyone picking the project up
 
 ## Where things stand
 
-- **Current version:** 1.5.0, deployed at https://tally-rupee.vercel.app. Pushing to `main` deploys automatically on Vercel (region `sin1`). The deploy runs `npm run check` first.
+- **Current version:** 1.6.0, deployed at https://tally-rupee.vercel.app. Pushing to `main` deploys automatically on Vercel (region `sin1`). The deploy runs `npm run check` first.
 - **Release steps:** bump `version` in `package.json` (Settings shows it), add a `CHANGELOG.md` entry in plain words, commit, tag `vX.Y.Z`, push with `--tags`. If the user says "update this release only", amend the current version's notes and move the tag instead of bumping.
 - **Commits:** plain messages like `Tally 1.3.1: …`, with no co-author or "generated with" trailers.
 
@@ -92,6 +92,7 @@ This half of the README is the working context for anyone picking the project up
 | 1.2.1 | Working haptics on iOS, more colour in both themes, the translucent aurora glow on every page, a resized passcode ring, and a soft fade instead of the scrolled title bar |
 | 1.3.0 | Personal profile: avatar, occupation, date of birth, a birthday card and birthday reminders, and an "About you" setup step |
 | 1.3.1 | **Toned down to formal and minimal:** no emoji anywhere, initials avatars, a small "Good evening, Name" greeting, plain wording |
+| 1.6.0 | Encryption of stored money data (`src/lib/seal.ts`, `src/lib/vault.ts`), with automatic conversion of old rows |
 | 1.5.0 | Time-aware Today card ("Spent nothing" only from 6 pm; yesterday shown until 5 am), Bills as its own tab, bill reminders 3 days before, Insights with written patterns and two new charts |
 | 1.4.0 | Beta: install instructions at the end of setup (iPhone and Android, with Chrome's one-tap install), "Add to Home Screen" in Settings, in-app feedback and a private owner page for reading it, larger icons for Android |
 
@@ -166,13 +167,26 @@ The word for an entry in the UI is "tally" / "tallies".
 | `src/lib/bills.ts` | Finding repeating payments |
 | `src/app/globals.css` | All styling, plain CSS. Later sections override earlier ones |
 
+## Encryption of stored data
+
+- **Encrypted:**
+  - Each table has a `sealed` column holding AES-256-GCM encrypted JSON: accounts (name, last4, opening, min), transactions (amount, note), bills (name, amount, match), category budgets (`categories.sealed`), the monthly budget (`users.budget_sealed`) and feedback messages.
+  - The key comes from `TALLY_SECRET` via HKDF. The row is bound in as associated data (`table:id`).
+- **Fingerprinted:** `statement_lines.key` is an HMAC of `date|amount|balance`. Its plain date lives in `statement_lines.date`.
+- **Readable on purpose:**
+  - dates, kinds, category names, account type and ids, for queries, ordering and the category-rename cascade
+  - the profile name, role and date of birth
+- **Writing:** always go through `vault.ts` (`sealTx`, `sealAccount`, …) and leave the old plain columns null. Never do arithmetic on amounts in SQL; do it in JS after `openTx`.
+- **Reading:** readers accept both sealed and old plain rows. `sealLegacy()` converts plain rows on every server start. It is idempotent and safe to run from several servers at once.
+- **Tests:** e2e tests read stored values with `opened(db, table)` from `e2e/lib.mjs`.
+
 ## Things that are easy to get wrong
 
 - **Next.js 16.5 is newer than most training data.** Check `node_modules/next/dist/docs/` before relying on an API.
 - **Money is whole paise, dates are India dates** (`Asia/Kolkata`).
   - Streaks count by the India date an entry was *created*, plus no-spend days.
   - 19:00 UTC is already tomorrow in India.
-- **Database migrations:** `db.ts` has an idempotent `UPDATES` block. On the hosted database it is skipped when a marker column already exists (currently the `feedback` table). **When you add to `UPDATES`, change that marker** to something the new migration creates, or production won't migrate.
+- **Database migrations:** `db.ts` has an idempotent `UPDATES` block. On the hosted database it is skipped when a marker column already exists (currently the `feedback.sealed` column). **When you add to `UPDATES`, change that marker** to something the new migration creates, or production won't migrate.
 - **Haptics on iOS 26.5+:**
   - Only a real finger tap on a `<label>` for an `<input type="checkbox" switch>` produces a tick.
   - The app mounts one hidden switch (`#tally-tick`, `mountTick()`), and buttons that should tick contain `<Tick />`, a label overlay for it.

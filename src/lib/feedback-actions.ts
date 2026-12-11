@@ -4,6 +4,8 @@ import { z } from "zod";
 import { Problem, requireOpen } from "./auth";
 import { db } from "./db";
 import { run } from "./run";
+import { sealText } from "./vault";
+import { randomUUID } from "node:crypto";
 import type { Result } from "./types";
 
 const KINDS = ["problem", "idea", "other"] as const;
@@ -22,7 +24,8 @@ export async function sendFeedback(input: z.input<typeof feedbackSchema>): Promi
     const { query } = await db();
     const { rows } = await query<{ n: number }>(`select count(*)::int as n from feedback where user_id = $1 and created_at > now() - interval '1 day'`, [userId]);
     if (rows[0].n >= 20) throw new Problem("That’s a lot of feedback for one day. Thank you! Please send the rest tomorrow.");
-    await query(`insert into feedback (user_id, kind, message, version, device) values ($1, $2, $3, $4, $5)`, [userId, f.kind, f.message, process.env.NEXT_PUBLIC_VERSION ?? "", f.device]);
+    const id = randomUUID();
+    await query(`insert into feedback (id, user_id, kind, sealed, version, device) values ($1, $2, $3, $4, $5, $6)`, [id, userId, f.kind, sealText("feedback", id, f.message), process.env.NEXT_PUBLIC_VERSION ?? "", f.device]);
     return {};
   });
 }

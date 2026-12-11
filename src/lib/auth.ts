@@ -1,8 +1,6 @@
 import "server-only";
 import type { Role } from "./profile";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { cookies, headers } from "next/headers";
 import { checkPasscode, keyed } from "./codes";
 import { db } from "./db";
@@ -19,17 +17,8 @@ export class LockedError extends Error {}
 /** A message that is safe to show to the person using the app. */
 export class Problem extends Error {}
 
-export function secret(): string {
-  const env = process.env.TALLY_SECRET;
-  if (env && env.length >= 32) return env;
-  if (process.env.DATABASE_URL || process.env.VERCEL) throw new Error("TALLY_SECRET must be set to at least 32 random characters.");
-  const file = path.join(process.cwd(), ".data", "secret");
-  if (!existsSync(file)) {
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, randomBytes(32).toString("hex"), { mode: 0o600 });
-  }
-  return readFileSync(file, "utf8");
-}
+import { secret } from "./secret";
+export { secret };
 
 /** Face ID is tied to one web address. When hosted it comes from configuration, never from the request. */
 export async function site() {

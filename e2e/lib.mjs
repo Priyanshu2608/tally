@@ -13,6 +13,17 @@ export const OUT = path.join(here, "out");
 mkdirSync(OUT, { recursive: true });
 export const URL_ = "http://localhost:3300";
 const CHROME = process.env.CHROME ?? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome"].find(existsSync);
+/** Reads what the server stored encrypted, with the test secret. */
+export const TEST_SECRET = "test-only-secret-test-only-secret-00";
+export async function opened(db, table, where = "true") {
+  const { sealer } = await import("../src/lib/seal.ts");
+  const box = sealer(TEST_SECRET);
+  const { rows } = await db.query(`select * from ${table} where ${where}`);
+  return rows.map((r) => {
+    const v = r.sealed ? box.open(`${table}:${r.id}`, r.sealed) : {};
+    return { ...r, ...(typeof v === "object" && v !== null ? v : { value: v }) };
+  });
+}
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const chrome = () => puppeteer.launch({ executablePath: CHROME, headless: true });
 
@@ -25,7 +36,7 @@ export async function startApp(now = "2026-12-10T12:00:00Z") {
     cwd: path.join(here, ".."),
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, TEST_NOW: now, NODE_OPTIONS: `--require ${path.join(here, "clock.cjs")}`, DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5544/postgres", APP_URL: URL_, TALLY_SECRET: "test-only-secret-test-only-secret-00", INVITE_CODE: "", FEEDBACK_KEY: "test-feedback-key-0123456789" },
+    env: { ...process.env, TEST_NOW: now, NODE_OPTIONS: `--require ${path.join(here, "clock.cjs")}`, DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:5544/postgres", APP_URL: URL_, TALLY_SECRET: TEST_SECRET, INVITE_CODE: "", FEEDBACK_KEY: "test-feedback-key-0123456789" },
   });
   const log = [];
   for (const s of [server.stdout, server.stderr]) s.on("data", (d) => log.push(String(d)));

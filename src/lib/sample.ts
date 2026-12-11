@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { daysIn, monthOf, shiftMonth, today } from "./calc";
 import type { Query } from "./db";
+import { sealAccount, sealBudget, sealTx } from "./vault";
 
 /** Made-up entries for trying the app without using your own. */
 export async function seedSample(db: { tx: <T>(work: (q: Query) => Promise<T>) => Promise<T> }, userId: string) {
@@ -15,19 +16,22 @@ export async function seedSample(db: { tx: <T>(work: (q: Query) => Promise<T>) =
     ["Groceries", "Vegetables", 80, 350], ["Groceries", null, 150, 900], ["Shopping", "T-shirt", 399, 1299], ["Health", "Pharmacy", 60, 480], ["Fun", "Movie", 180, 450],
   ];
   await db.tx(async (q) => {
-    await q(`update users set budget = 2800000, setup = 'done' where id = $1`, [userId]);
+    await q(`update users set budget_sealed = $2, budget = null, setup = 'done' where id = $1`, [userId, sealBudget("users", userId, 2800000)]);
     const account = (id: string, name: string, type: string, last4: string | null, rupees: number, order: number) =>
-      q(`insert into accounts (id, user_id, name, type, last4, opening, created_at) values ($1,$2,$3,$4,$5,$6, now() + $7 * interval '1 ms')`, [id, userId, name, type, last4, rupees * 100, order]);
+      q(`insert into accounts (id, user_id, type, sealed, created_at) values ($1,$2,$3,$4, now() + $5 * interval '1 ms')`, [id, userId, type, sealAccount(id, { name, last4, opening: rupees * 100, min: null }), order]);
     await account(bank, "Main bank", "bank", "4021", 18400, 1);
     await account(second, "Savings", "bank", "7716", 42000, 2);
     await account(card, "Credit card", "card", "9008", -2150, 3);
     await account(cash, "Cash", "cash", null, 1200, 4);
 
-    const add = (date: string, kind: string, rupees: number, from: string, category: string | null, note: string | null, to: string | null = null, hour = 12) =>
-      date <= now && q(
-        `insert into transactions (id, user_id, kind, amount, account_id, to_account_id, category, note, date, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [randomUUID(), userId, kind, rupees * 100, from, to, category, note, date, `${date}T${String(hour).padStart(2, "0")}:00:00Z`],
+    const add = (date: string, kind: string, rupees: number, from: string, category: string | null, note: string | null, to: string | null = null, hour = 12) => {
+      if (date > now) return;
+      const id = randomUUID();
+      return q(
+        `insert into transactions (id, user_id, kind, sealed, account_id, to_account_id, category, date, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [id, userId, kind, sealTx(id, { amount: rupees * 100, note }), from, to, category, date, `${date}T${String(hour).padStart(2, "0")}:00:00Z`],
       );
+    };
     for (const back of [-3, -2, -1, 0]) {
       const m = shiftMonth(monthOf(now), back);
       const on = (d: number) => `${m}-${String(d).padStart(2, "0")}`;

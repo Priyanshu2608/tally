@@ -2,6 +2,9 @@ import "server-only";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { STARTERS, type Account, type Bill, type Category, type Tx } from "./types";
+import { openAccount, openBill, openBudget, openTx, sealLegacy } from "./vault";
+
+type Row = Record<string, unknown> & { id: string; sealed?: string | null };
 
 export type Query = <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>;
 type Db = { query: Query; tx: <T>(work: (q: Query) => Promise<T>) => Promise<T> };
@@ -169,6 +172,20 @@ const UPDATES = `
     created_at timestamptz not null default now()
   );
   create index if not exists feedback_created on feedback (created_at desc);
+  alter table accounts add column if not exists sealed text;
+  alter table accounts alter column name drop not null;
+  alter table accounts alter column opening drop not null;
+  alter table transactions add column if not exists sealed text;
+  alter table transactions alter column amount drop not null;
+  alter table bills add column if not exists sealed text;
+  alter table bills alter column name drop not null;
+  alter table bills alter column amount drop not null;
+  alter table categories add column if not exists sealed text;
+  alter table users add column if not exists budget_sealed text;
+  alter table statement_lines add column if not exists date date;
+  update statement_lines set date = split_part(key, '|', 1)::date where date is null and key ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}[|]';
+  alter table feedback add column if not exists sealed text;
+  alter table feedback alter column message drop not null;
 `;
 
 const store = globalThis as unknown as { tallyDb?: Promise<Db> };
@@ -193,14 +210,16 @@ async function hosted(url: string): Promise<Db> {
   };
   // The lock stops two servers starting at once from creating the tables twice.
   // Run again whenever the newest change is missing. Update this check along with UPDATES.
-  if (!(await pool.query(`select exists (select 1 from information_schema.tables where table_schema = 'public' and table_name = 'feedback') as t`)).rows[0].t) {
+  if (!(await pool.query(`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'feedback' and column_name = 'sealed') as t`)).rows[0].t) {
     await tx(async (q) => {
       await q(`select pg_advisory_xact_lock(7203115)`);
       await q(SCHEMA);
       await q(UPDATES);
     });
   }
-  return { query: ((sql, params) => pool.query(sql, params)) as Query, tx };
+  const query = ((sql, params) => pool.query(sql, params)) as Query;
+  await sealLegacy(query);
+  return { query, tx };
 }
 
 async function local(): Promise<Db> {
@@ -210,8 +229,10 @@ async function local(): Promise<Db> {
   const lite = await PGlite.create(dir);
   await lite.exec(SCHEMA);
   await lite.exec(UPDATES);
+  const query = ((sql, params) => lite.query(sql, params)) as Query;
+  await sealLegacy(query);
   return {
-    query: ((sql, params) => lite.query(sql, params)) as Query,
+    query,
     tx: (work) => lite.transaction((t) => work(((sql, params) => t.query(sql, params)) as Query)) as never,
   };
 }
@@ -232,19 +253,26 @@ export type Money = { accounts: Account[]; txs: Tx[]; budget: number | null; cat
 export async function loadMoney(userId: string): Promise<Money> {
   const { query } = await db();
   const [a, t, u, c, n, b, x, q] = await Promise.all([
-    query<Account>(`select id, name, type, last4, opening::float8 as opening, min_balance::float8 as min from accounts where user_id = $1 order by created_at, id`, [userId]),
-    query<Tx>(
-      `select id, kind, amount::float8 as amount, account_id as "accountId", to_account_id as "toAccountId", category, note,
+    query<Row>(`select id, type, sealed, name, last4, opening::float8 as opening, min_balance::float8 as min from accounts where user_id = $1 order by created_at, id`, [userId]),
+    query<Row>(
+      `select id, kind, sealed, amount::float8 as amount, note, account_id as "accountId", to_account_id as "toAccountId", category,
               to_char(date, 'YYYY-MM-DD') as date, to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt"
        from transactions where user_id = $1 order by date desc, created_at desc`,
       [userId],
     ),
-    query<{ budget: number | null }>(`select budget::float8 as budget from users where id = $1`, [userId]),
-    query<Category>(`select id, kind, name, icon, budget::float8 as budget, fixed from categories where user_id = $1 order by position, name`, [userId]),
+    query<{ budget: number | null; budget_sealed: string | null }>(`select budget::float8 as budget, budget_sealed from users where id = $1`, [userId]),
+    query<Row>(`select id, kind, name, icon, sealed, budget::float8 as budget, fixed from categories where user_id = $1 order by position, name`, [userId]),
     query<{ key: string }>(`select out_id || ':' || in_id as key from not_transfers where user_id = $1`, [userId]),
-    query<Bill>(`select id, name, amount::float8 as amount, every, to_char(due, 'YYYY-MM-DD') as due, category, account_id as "accountId", match, to_char(settled, 'YYYY-MM-DD') as settled, to_char(settled_on, 'YYYY-MM-DD') as "settledOn" from bills where user_id = $1 order by name`, [userId]),
+    query<Row>(`select id, sealed, name, amount::float8 as amount, match, every, to_char(due, 'YYYY-MM-DD') as due, category, account_id as "accountId", to_char(settled, 'YYYY-MM-DD') as settled, to_char(settled_on, 'YYYY-MM-DD') as "settledOn" from bills where user_id = $1`, [userId]),
     query<{ key: string }>(`select key from not_bills where user_id = $1`, [userId]),
     query<{ date: string }>(`select to_char(date, 'YYYY-MM-DD') as date from quiet_days where user_id = $1 and date > current_date - 400 order by date`, [userId]),
   ]);
-  return { accounts: a.rows, txs: t.rows, budget: u.rows[0]?.budget ?? null, categories: c.rows, dismissed: n.rows.map((r) => r.key), bills: b.rows, notBills: x.rows.map((r) => r.key), quiet: q.rows.map((r) => r.date) };
+  const accounts: Account[] = a.rows.map((r) => ({ id: r.id, type: r.type as Account["type"], ...openAccount(r) }));
+  const txs: Tx[] = t.rows.map((r) => ({ id: r.id, kind: r.kind as Tx["kind"], ...openTx(r), accountId: r.accountId as string, toAccountId: (r.toAccountId as string | null) ?? null, category: (r.category as string | null) ?? null, date: r.date as string, createdAt: r.createdAt as string }));
+  const categories: Category[] = c.rows.map((r) => ({ id: r.id, kind: r.kind as Category["kind"], name: r.name as string, icon: r.icon as string, budget: openBudget("categories", r.id, r.sealed, r.budget), fixed: Boolean(r.fixed) }));
+  const bills: Bill[] = b.rows
+    .map((r) => ({ id: r.id, ...openBill(r), every: r.every as Bill["every"], due: r.due as string, category: r.category as string, accountId: (r.accountId as string | null) ?? null, settled: (r.settled as string | null) ?? null, settledOn: (r.settledOn as string | null) ?? null }))
+    .sort((x, y) => x.name.localeCompare(y.name));
+  const budget = u.rows[0] ? openBudget("users", userId, u.rows[0].budget_sealed, u.rows[0].budget) : null;
+  return { accounts, txs, budget, categories, dismissed: n.rows.map((r) => r.key), bills, notBills: x.rows.map((r) => r.key), quiet: q.rows.map((r) => r.date) };
 }
