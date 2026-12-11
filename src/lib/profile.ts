@@ -1,37 +1,44 @@
 import { shiftDay } from "./calc.ts";
 
-/** Avatars are an animal on a colour, stored as "animal.colour". New profiles get one at random. */
-export const ANIMALS = ["🦊", "🐼", "🐨", "🐯", "🦁", "🐸", "🐵", "🐧", "🦉", "🐙", "🦄", "🐰", "🐻", "🐶", "🐱", "🐹", "🦋", "🐢", "🐳", "🦜"];
-export const BACKDROPS = [
-  ["#ffc08a", "#ff7a45"], ["#9fd8ff", "#3f84ff"], ["#c3f59a", "#2fb563"], ["#ffe08a", "#ffa62e"],
-  ["#dcbcff", "#8f5cff"], ["#ffb0d2", "#ff4f93"], ["#8ff0e2", "#12a998"], ["#cfd5ff", "#6b78ff"],
+/** Avatars are the person's initials on a muted colour, stored as "0.colour". New profiles get a colour at random. */
+export const TONES = [
+  { name: "Slate", colour: "#4f6d8f" }, { name: "Teal", colour: "#2f7d74" }, { name: "Indigo", colour: "#5a5fa8" }, { name: "Plum", colour: "#7d4f7a" },
+  { name: "Sage", colour: "#5f7f5a" }, { name: "Clay", colour: "#a0634a" }, { name: "Graphite", colour: "#4a4f57" }, { name: "Ochre", colour: "#94763a" },
 ];
 export const AVATAR = /^(\d{1,2})\.(\d)$/;
 
-export function readAvatar(avatar: string | null | undefined): { animal: string; from: string; to: string; a: number; c: number } {
+export function readAvatar(avatar: string | null | undefined): { colour: string; c: number } {
   const m = AVATAR.exec(avatar ?? "");
-  const a = m ? Number(m[1]) % ANIMALS.length : 0;
-  const c = m ? Number(m[2]) % BACKDROPS.length : 0;
-  return { animal: ANIMALS[a], from: BACKDROPS[c][0], to: BACKDROPS[c][1], a, c };
+  const c = m ? Number(m[2]) % TONES.length : 0;
+  return { colour: TONES[c].colour, c };
 }
 
-/** A different animal on a different colour from the one given, so a shuffle always visibly changes. */
+export const toneAvatar = (c: number) => `0.${c}`;
+
+/** A colour other than the one given. */
 export function randomAvatar(not?: string | null): string {
-  const before = not ? readAvatar(not) : null;
-  let a = Math.floor(Math.random() * ANIMALS.length);
-  let c = Math.floor(Math.random() * BACKDROPS.length);
-  if (before && a === before.a) a = (a + 1 + Math.floor(Math.random() * (ANIMALS.length - 1))) % ANIMALS.length;
-  if (before && c === before.c) c = (c + 1) % BACKDROPS.length;
-  return `${a}.${c}`;
+  const before = not ? readAvatar(not).c : -1;
+  let c = Math.floor(Math.random() * TONES.length);
+  if (c === before) c = (c + 1) % TONES.length;
+  return toneAvatar(c);
+}
+
+/** Up to two initials, from the first and last words of the name. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  const first = [...words[0]][0] ?? "";
+  const last = words.length > 1 ? [...words[words.length - 1]][0] ?? "" : "";
+  return (first + last).toUpperCase();
 }
 
 export const ROLES = [
-  { value: "student", label: "Student", emoji: "🎓" },
-  { value: "working", label: "Working", emoji: "💼" },
-  { value: "business", label: "Own business", emoji: "🏪" },
-  { value: "freelance", label: "Freelance", emoji: "💻" },
-  { value: "home", label: "Running a home", emoji: "🏡" },
-  { value: "other", label: "Something else", emoji: "✨" },
+  { value: "student", label: "Student" },
+  { value: "working", label: "Salaried" },
+  { value: "business", label: "Business owner" },
+  { value: "freelance", label: "Self-employed" },
+  { value: "home", label: "Homemaker" },
+  { value: "other", label: "Other" },
 ] as const;
 export type Role = (typeof ROLES)[number]["value"];
 
@@ -54,26 +61,9 @@ export function birthdayIn(birthday: string, now: string): number {
   return days;
 }
 
-/** One line under the greeting. Chosen afresh each time the app opens, from what fits the moment. */
-export function nudge(o: { hour: number; logged: boolean; streak: number; role: Role | null; birthday: number | null }, pick = Math.random()): string {
-  const lines: string[] = [];
-  if (o.birthday !== null && o.birthday <= 14 && o.birthday > 0) lines.push(`${o.birthday === 1 ? "Birthday tomorrow" : `Birthday in ${o.birthday} days`}. The party’s on you, so save a little.`);
-  if (o.logged) {
-    lines.push("Nicely kept today. Anything else to add?", "On top of it. Your future self says thanks.", "Every rupee noted is a rupee you can see.");
-    if (o.streak >= 3) lines.push(`${o.streak} days in a row. Don’t break the chain.`);
-  } else {
-    if (o.streak >= 2) lines.push(`Keep your ${o.streak}-day streak alive. One tally does it.`);
-    if (o.hour < 11) lines.push("Morning chai counts too. Tally it.", "Start the day knowing what’s left.");
-    else if (o.hour < 16) lines.push("Lunch done? Add it before it slips your mind.", "Paid by UPI? Add it while you remember.");
-    else if (o.hour < 21) lines.push("Anything spent on the way home?", "Evening snacks count. Just saying.");
-    else lines.push("Before bed: anything to add from today?", "Close the day in five seconds.");
-    lines.push("Small spends add up. Catch them here.", "Know where it goes, keep more of it.", "A quick tally now beats a month-end mystery.");
-  }
-  if (o.role === "student") lines.push("Canteen, xerox, recharge: they all count.", "Pocket money lasts longer when you watch it.");
-  if (o.role === "working") lines.push("Salary goes fast. See exactly where.", "Office lunches add up quicker than you think.");
-  if (o.role === "business" || o.role === "freelance") lines.push("Keep your own spending apart from work money.", "Paid yourself this month? Tally it.");
-  if (o.role === "home") lines.push("Groceries, milk, gas: the house runs on tallies.", "Running a home is a budget job. You’ve got this.");
-  return lines[Math.min(lines.length - 1, Math.floor(pick * lines.length))];
+/** "Good morning", "Good afternoon" or "Good evening", for an hour in India. */
+export function greeting(hour: number): string {
+  return hour >= 4 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening";
 }
 
 /** What the birthday card and notification say, or null when it isn't close. */
@@ -81,11 +71,11 @@ export function birthdayNote(birthday: string | null, now: string, name: string)
   if (!birthday) return null;
   const days = birthdayIn(birthday, now);
   if (days > 14) return null;
-  if (days === 0) return { days, title: `Happy birthday, ${firstName(name)}!`, line: "Have a lovely day. Treats today, tallies tomorrow." };
+  if (days === 0) return { days, title: `Happy birthday, ${firstName(name)}`, line: "Best wishes for the year ahead." };
   return {
     days,
     title: days === 1 ? "Your birthday is tomorrow" : `Your birthday is in ${days} days`,
-    line: days <= 3 ? "Party’s on you. Hope the savings are ready!" : "Party’s on you, so buckle up and save a little each day.",
+    line: days <= 3 ? "Plan the day’s spending in advance." : "A good time to set some money aside for it.",
   };
 }
 
@@ -94,8 +84,8 @@ export function birthdayNotices(birthday: string | null, now: string, name: stri
   if (!birthday) return [];
   const days = birthdayIn(birthday, now);
   const on = shiftDay(now, days);
-  if (days === 7) return [{ key: `birthday:${on}:7`, text: "Your birthday is a week away. The party’s on you, so go easy and save up this week.", open: "today" as const }];
-  if (days === 1) return [{ key: `birthday:${on}:1`, text: "Birthday tomorrow! Hope you’ve saved for the treats.", open: "today" as const }];
-  if (days === 0) return [{ key: `birthday:${on}:0`, text: `Happy birthday, ${firstName(name)}! Enjoy today.`, open: "today" as const }];
+  if (days === 7) return [{ key: `birthday:${on}:7`, text: "Your birthday is one week away. Consider setting some money aside for it.", open: "today" as const }];
+  if (days === 1) return [{ key: `birthday:${on}:1`, text: "Your birthday is tomorrow. Plan the day’s spending in advance.", open: "today" as const }];
+  if (days === 0) return [{ key: `birthday:${on}:0`, text: `Happy birthday, ${firstName(name)}. Best wishes from Tally.`, open: "today" as const }];
   return [];
 }

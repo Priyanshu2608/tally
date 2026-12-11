@@ -31,7 +31,7 @@ import { Glance } from "./Glance";
 import { TodayCard } from "./TodayCard";
 import { Avatar } from "./Avatar";
 import { BirthdayCard } from "./BirthdayCard";
-import { birthdayIn, firstName, nudge, type Profile, type Role } from "@/lib/profile";
+import { firstName, greeting, type Profile, type Role } from "@/lib/profile";
 import { LedgerDays, TxList } from "./TxList";
 import { useStayOpen } from "./useStayOpen";
 import { Tick } from "./Tick";
@@ -320,14 +320,14 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
 
   const opened = open?.kind === "card" ? accounts.find((a) => a.id === open.id) : undefined;
   const openedTxs = opened ? sorted.filter((t) => t.accountId === opened.id || t.toAccountId === opened.id) : [];
-  const me = <button className="avatar" aria-label="Settings" onClick={() => setSettings("root")}><Avatar avatar={profile.avatar} size={44} /><Tick /></button>;
+  const me = <button className="avatar" aria-label="Settings" onClick={() => setSettings("root")}><Avatar avatar={profile.avatar} name={name} size={40} /><Tick /></button>;
   const list = { accounts, now, onOpen: openTx, onDelete: deleteTx };
 
   return (
     <CategoriesContext value={categories}>
     <div className={`app${open ? " behind" : ""}`} style={monthTint(now)}>
       <div className="stage" data-tab={tab} inert={open !== null || settings !== false || billsOpen}>
-        <Screen dir={dir} title={<>Hi, {firstName(name)} <span className="wave" aria-hidden="true">👋</span></>} bar={showDate(now, { month: "long" })} kicker={showDate(now, { weekday: "long", day: "numeric", month: "long" })} sub={<Hello profile={profile} now={now} logged={run.today} streak={run.days} />} side={me} active={tab === "today"}>
+        <Screen dir={dir} title={showDate(now, { month: "long" })} kicker={<Greeting name={name} />} side={me} active={tab === "today"}>
           {welcome || <Today day={<><BirthdayCard birthday={profile.birthday} now={now} name={name} /><TodayCard txs={sorted} now={now} streak={run} quiet={quietToday} usuals={usual} onAdd={() => setOpen({ kind: "add" })} onQuiet={(on) => void putQuiet(on)} onUsual={again} onDay={() => { haptic(); setPicked(now); }} /></>} picked={picked} setPicked={setPicked} onCategory={(category) => setOpen({ kind: "category", category, month: monthOf(now) })} onNotify={() => setSettings("notifications")} dues={dues} found={found.length} toCome={toCome} onBills={() => setBillsOpen(true)} onDue={(d) => setOpen({ kind: "bill", bill: d.bill, isNew: false })} onPaid={(due) => setOpen({ kind: "paid", due })} fixed={fixed} transfers={pairs.length} onTransfers={() => setOpen({ kind: "transfers" })} onInsights={() => go("insights")} balance={balance} onAccount={(id) => setOpen({ kind: "card", id })} txs={sorted} budget={budget} list={list} onBudget={() => setOpen({ kind: "budget" })} onAll={() => go("ledger")} />}
         </Screen>
         <Screen dir={dir} title="Ledger" side={me} active={tab === "ledger"}>
@@ -457,18 +457,10 @@ function TabBar({ tab, onGo }: { tab: Tab; onGo: (t: Tab) => void }) {
   );
 }
 
-/** The line under the greeting. Picked after the page has loaded, so it is fresh each time the app opens. */
-function Hello({ profile, now, logged, streak }: { profile: Profile; now: string; logged: boolean; streak: number }) {
-  const [line, setLine] = useState("");
-  const [days] = useState(() => (profile.birthday ? birthdayIn(profile.birthday, now) : null));
-  useEffect(() => {
-    const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date()));
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- random, so it can only be chosen in the browser
-    setLine(nudge({ hour, logged, streak, role: profile.role, birthday: days }));
-    // Chosen once per visit, not on every tally.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile.role]);
-  return <p className={`hello-line${line ? " shown" : ""}`}>{line || " "}</p>;
+/** "Good evening, Asha". The hour is India's, read when the page renders. */
+function Greeting({ name }: { name: string }) {
+  const [hour] = useState(() => Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date())));
+  return <span suppressHydrationWarning>{greeting(hour)}, {firstName(name)}</span>;
 }
 
 type ListProps = { accounts: Account[]; now: string; onOpen: (t: Tx) => void; onDelete: (t: Tx) => void };

@@ -1,5 +1,14 @@
 # Changes
 
+## 1.3.1 (11 December 2026)
+
+- A calmer, more professional look: no emoji anywhere in the app
+- Home greets you with "Good morning", "Good afternoon" or "Good evening" above the month, without the extra line
+- Avatars are your initials on a colour you choose in your profile
+- Occupation and date of birth are plain, simple choices
+- Birthday card and reminders use plainer wording
+- Setup is simpler: your name, then an optional "About you" step
+
 ## 1.3.0 (11 December 2026)
 
 - Home says hi by name, with a fresh line each time to nudge you to add what you spent

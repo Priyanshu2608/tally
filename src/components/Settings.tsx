@@ -90,7 +90,7 @@ export function Settings({ profile, lockAfter, accounts, txs, balance, budget, n
     name: () => (
       <Push key="name" title="Profile" onBack={pop} side={<button className="text-button strong" onClick={saveName}>Save</button>}>
         <form onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
-          <FacePicker avatar={about.avatar} role={about.role} onAvatar={(avatar) => setAbout({ ...about, avatar })} size={112} />
+          <FacePicker avatar={about.avatar} name={typed || name} onAvatar={(avatar) => setAbout({ ...about, avatar })} />
           <div className="fields"><label><span>Name</span><input autoComplete="given-name" maxLength={40} value={typed} onChange={(e) => setTyped(e.target.value)} /></label></div>
           <AboutFields value={about} onChange={setAbout} now={now} />
         </form>
@@ -175,7 +175,7 @@ export function Settings({ profile, lockAfter, accounts, txs, balance, budget, n
   return (
     <>
       <Push title="Settings" onBack={onClose} covered={pages.length > 0} still={covered}>
-        <button className="profile" aria-label={`Edit profile, ${name}`} onClick={() => { setTyped(name); setAbout({ avatar: profile.avatar ?? randomAvatar(), role: profile.role, birthday: profile.birthday }); push("name"); }}><Avatar avatar={profile.avatar} size={58} /><b>{name}</b><span className="row-end">Edit<CaretRight size={15} weight="bold" aria-hidden /></span></button>
+        <button className="profile" aria-label={`Edit profile, ${name}`} onClick={() => { setTyped(name); setAbout({ avatar: profile.avatar ?? randomAvatar(), role: profile.role, birthday: profile.birthday }); push("name"); }}><Avatar avatar={profile.avatar} name={name} size={52} /><b>{name}</b><span className="row-end">Edit<CaretRight size={15} weight="bold" aria-hidden /></span></button>
         <ul className="group settings">
           <Line icon={Wallet} colour="#1f9d55" label="Accounts and cards" value={accounts.length} onClick={() => push("accounts")} />
           <Line icon={Tag} colour="#e8730c" label="Categories" value={categories.length} onClick={() => push("categories")} />
