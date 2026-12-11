@@ -88,7 +88,15 @@ export async function person(browser, { now, face = false, width = 393, height =
       assert.fail(`No button "${t}" in:\n${await text()}`);
     }
     await h.evaluate((e) => e.scrollIntoView({ block: "center" }));
-    await wait(60);
+    // Things slide, fold and settle into place now, so wait until the button has stopped moving and is what a finger would hit.
+    let at = "";
+    for (let i = 0; i < 25; i++) {
+      const box = JSON.stringify(await h.boundingBox());
+      const reachable = await h.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+      if (box === at && reachable) break;
+      at = box;
+      await wait(70);
+    }
     await h.tap();
     await wait(ms);
   };

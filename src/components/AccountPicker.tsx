@@ -7,6 +7,7 @@ import { haptic } from "@/lib/haptics";
 import { accountTint } from "@/lib/notes";
 import type { Account } from "@/lib/types";
 import { AccountIcon } from "./icons";
+import { Tick } from "./Tick";
 
 const BAR = 66;
 const HEAD = 58;
@@ -68,6 +69,7 @@ export function AccountPicker({ accounts, balance, label, value, onChange }: {
                 <small>{!open && on ? label : a.type === "card" && b < 0 ? `${inr(-b)} owed` : inr(b)}</small>
               </span>
               {many && <span className="payer-end">{!open ? <CaretUp size={18} weight="bold" /> : on ? <CheckCircle key="on" className="tick" size={26} weight="fill" /> : <Circle size={26} />}</span>}
+              {many && <Tick />}
             </button>
           );
         })}

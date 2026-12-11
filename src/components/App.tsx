@@ -31,6 +31,8 @@ import { Glance } from "./Glance";
 import { TodayCard } from "./TodayCard";
 import { LedgerDays, TxList } from "./TxList";
 import { useStayOpen } from "./useStayOpen";
+import { Tick } from "./Tick";
+import { mountTick } from "@/lib/haptics";
 
 const TABS = [
   { id: "today", label: "Today", Icon: SunHorizon },
@@ -130,6 +132,8 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
     if (!r.ok && r.locked) router.refresh();
     return r;
   }
+
+  useEffect(mountTick, []);
 
   // The address has done its job. Left in place, it would reopen the same screen after every unlock.
   useEffect(() => { if (location.search) history.replaceState(null, "", "/"); }, []);
@@ -340,10 +344,11 @@ export function App(props: { name: string; lockAfter: number; accounts: Account[
               <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go(id)}>
                 <Icon size={25} weight={tab === id ? "fill" : "regular"} aria-hidden />
                 {label}
+                <Tick />
               </button>
             ))}
           </div>
-          <button className={`add${accounts.length && !run.today && !quietToday ? " calling" : ""}`} aria-label="New tally" onClick={() => setOpen(accounts.length ? { kind: "add" } : { kind: "account", account: null })}><Plus size={27} weight="bold" aria-hidden /></button>
+          <button className={`add${accounts.length && !run.today && !quietToday ? " calling" : ""}`} aria-label="New tally" onClick={() => setOpen(accounts.length ? { kind: "add" } : { kind: "account", account: null })}><Plus size={27} weight="bold" aria-hidden /><Tick /></button>
         </nav>
       </div>
 

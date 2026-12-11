@@ -1,5 +1,9 @@
 # Changes
 
+## 1.2.1 (11 December 2026)
+
+- Taps can be felt again on iOS 26.5 and later, which stopped the old way of doing it. The keypad, categories, tabs, + and the Today buttons all tick
+
 ## 1.2.0 (11 December 2026)
 
 - A Today card: how much went out today, a streak of days you kept up, and one tap for "Spent nothing"

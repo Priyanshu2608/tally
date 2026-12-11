@@ -9,6 +9,9 @@ export default async function habits({ app, browser, step }) {
   await a.finish();
 
   await a.has("How did today go?");
+  // iPhone taps are felt through a real switch the finger toggles via an invisible label on each button.
+  assert.ok(await a.p.$eval("#tally-tick", (e) => e.type === "checkbox" && e.hasAttribute("switch")));
+  assert.ok(await a.p.$('button.add label.tick-zone[for="tally-tick"]'));
   assert.ok(await a.p.$(".add.calling"), "the + button should invite the first tally of the day");
   await a.tap("Spent nothing");
   await a.has("A no-spend day");

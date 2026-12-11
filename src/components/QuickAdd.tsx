@@ -9,6 +9,7 @@ import type { Account } from "@/lib/types";
 import { AccountPicker } from "./AccountPicker";
 import { Glyph, useCategories } from "./icons";
 import { Sheet } from "./Sheet";
+import { Tick } from "./Tick";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "del"];
 
@@ -69,7 +70,7 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
       <div className="quick">
         <div className="segment" role="group" aria-label="Spent or received">
           {(["spent", "received"] as const).map((k) => (
-            <button key={k} aria-pressed={kind === k} onClick={() => { if (k !== kind) haptic(); setKind(k); }}>{k === "spent" ? "Spent" : "Received"}</button>
+            <button key={k} aria-pressed={kind === k} onClick={() => { if (k !== kind) haptic(); setKind(k); }}>{k === "spent" ? "Spent" : "Received"}<Tick /></button>
           ))}
         </div>
 
@@ -91,7 +92,7 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
         <div className="cat-pages" role="group" aria-label="Category, saves the tally">
           {pages.map((page, i) => (
             <div className="cats" key={i}>
-              {page.map((c) => <button key={c.id} aria-label={c.name} onClick={(e) => choose(c.name, e)}><span className="disc"><Glyph icon={c.icon} size={25} /></span><span>{c.name === "From someone" ? "Someone" : c.name}</span></button>)}
+              {page.map((c) => <button key={c.id} aria-label={c.name} onClick={(e) => choose(c.name, e)}><span className="disc"><Glyph icon={c.icon} size={25} /></span><span>{c.name === "From someone" ? "Someone" : c.name}</span><Tick /></button>)}
             </div>
           ))}
         </div>
@@ -103,6 +104,7 @@ export function QuickAdd({ accounts, balance, now, lastAccountId, onSave, onTran
               {k === "del" ? (
                 <Backspace size={28} aria-hidden />
               ) : k}
+              <Tick />
             </button>
           ))}
         </div>

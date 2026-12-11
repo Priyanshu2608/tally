@@ -6,6 +6,7 @@ import { dayName, inr, showDate, totals } from "@/lib/calc";
 import { haptic } from "@/lib/haptics";
 import type { Account, Tx } from "@/lib/types";
 import { TxIcon } from "./icons";
+import { Tick } from "./Tick";
 
 const OPEN = 84;
 
@@ -89,7 +90,7 @@ export function LedgerDays({ txs, accounts, now, openAll, onOpen, onDelete }: Pr
               <span className="day-date"><b>{Number(d.date.slice(8))}</b><small>{d.date === now ? "Today" : showDate(d.date, { weekday: "short" })}</small></span>
               <span className="day-kinds" aria-hidden="true">{kinds.slice(0, 4).map((x) => <i key={x.id}><TxIcon tx={x} size={15} /></i>)}{kinds.length > 4 && <em>+{kinds.length - 4}</em>}</span>
               <span className="day-sum">{t.received > 0 && <small>+{inr(t.received)}</small>}{t.spent > 0 && <b>{inr(t.spent)}</b>}{!t.spent && !t.received && <small className="moved">Moved</small>}</span>
-              <CaretDown className="day-caret" size={14} weight="bold" aria-hidden />
+              <CaretDown className="day-caret" size={14} weight="bold" aria-hidden /><Tick />
             </button>
             {/* Always there, so it can fold open and shut smoothly. Closed, it is out of reach. */}
             <div className="day-fold" inert={!open}>

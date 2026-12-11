@@ -150,6 +150,9 @@ button.row:not(:disabled):active { background: color-mix(in srgb, var(--card) 88
 .add { position: relative; width: 66px; display: grid; place-items: center; background: var(--t-deep); color: #fff; transition: transform .3s var(--spring); }
 /* Nothing added today yet: the button breathes, gently, until something is. */
 .add.calling::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: call 2.6s cubic-bezier(.2, .6, .3, 1) infinite 1.2s; }
+/* The invisible layer that makes a button felt on iPhone (see Tick). */
+.tick-zone { position: absolute; z-index: 1; inset: 0; border-radius: inherit; cursor: inherit; -webkit-tap-highlight-color: transparent; }
+.keypad button, .cats button, .day-line, .usuals button, .pill-button, .pulse-main, .round { position: relative; }
 .tabs button[aria-current] svg { animation: tab-pop .5s var(--spring); }
 .add:active { transform: scale(.9); }
 
