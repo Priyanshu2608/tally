@@ -46,7 +46,8 @@ function Row({ tx, detail, plain, onOpen, onDelete }: { plain?: boolean; tx: Tx;
 
   return (
     <li className={x ? "swiped" : undefined}>
-      {x < 0 && <button className="swipe-delete" style={{ width: Math.max(OPEN, -x) }} onClick={onDelete}>Delete</button>}
+      {/* Exactly as wide as the gap the row leaves, because rows are see-through now. */}
+      {x < 0 && <button className="swipe-delete" style={{ width: -x }} onClick={onDelete}>Delete</button>}
       <button
         className="row" style={{ transform: x ? `translateX(${x}px)` : undefined, transition: dragging ? "none" : undefined }}
         onPointerDown={(e) => { if (e.pointerType !== "mouse" || e.button === 0) drag.current = { x: e.clientX, from: x, moved: false }; }}

@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretRight, Plus } from "@phosphor-icons/react";
+import { Bell, CaretRight, CircleHalf, DownloadSimple, FilePdf, LockSimple, Plus, Receipt, ShieldCheck, Tag, Target, Wallet, type Icon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { changePasscode, checkNewPasscode, deleteProfile, loadSecurity, lockNow, provePasscodeNow, removePasskey, rename, replaceRecovery, setLockAfter, signOut, signOutOthers, type Security } from "@/lib/auth-actions";
@@ -21,8 +21,13 @@ const OFFLINE: Result = { ok: false, error: "Couldn't connect. Check your intern
 type Ask = { title: string; hint: string; run: (passcode: string) => Promise<Result> };
 type Page = "name" | "accounts" | "categories" | "notifications" | "security" | "passcode" | "recovery" | "leave" | "delete" | "ask";
 
-function Line({ label, value, onClick, danger }: { label: string; value?: ReactNode; onClick: () => void; danger?: boolean }) {
-  return <li><button className={`row${danger ? " risky" : ""}`} onClick={onClick}>{label}<span className="row-end">{value}{!danger && <CaretRight size={15} weight="bold" aria-hidden />}</span></button></li>;
+/** A coloured square with a white glyph, as in the iPhone's own Settings. */
+function Badge({ icon: I, colour }: { icon: Icon; colour: string }) {
+  return <span className="badge" style={{ background: colour }}><I size={17} weight="fill" aria-hidden /></span>;
+}
+
+function Line({ label, value, onClick, danger, icon, colour }: { label: string; value?: ReactNode; onClick: () => void; danger?: boolean; icon?: Icon; colour?: string }) {
+  return <li><button className={`row${danger ? " risky" : ""}`} onClick={onClick}>{icon && colour && <Badge icon={icon} colour={colour} />}<span className="set-label">{label}</span><span className="row-end">{value}{!danger && <CaretRight size={15} weight="bold" aria-hidden />}</span></button></li>;
 }
 
 export function Settings({ name, lockAfter, accounts, txs, balance, budget, now, covered, onName, onLockAfter, onAccount, onBudget, onStatement, onBills, bills, onCategory, onOrder, start, say, onClose }: {
@@ -163,20 +168,20 @@ export function Settings({ name, lockAfter, accounts, txs, balance, budget, now,
       <Push title="Settings" onBack={onClose} covered={pages.length > 0} still={covered}>
         <button className="profile" onClick={() => { setTyped(name); push("name"); }}><span className="avatar">{[...name][0]?.toUpperCase()}</span><b>{name}</b><span className="row-end">Edit<CaretRight size={15} weight="bold" aria-hidden /></span></button>
         <ul className="group settings">
-          <Line label="Accounts and cards" value={accounts.length} onClick={() => push("accounts")} />
-          <Line label="Categories" value={categories.length} onClick={() => push("categories")} />
-          <Line label="Bills" value={bills} onClick={onBills} />
-          <Line label="Upload a statement" onClick={onStatement} />
-          <Line label="Monthly budget" value={budget === null ? "Not set" : inr(budget)} onClick={onBudget} />
+          <Line icon={Wallet} colour="#1f9d55" label="Accounts and cards" value={accounts.length} onClick={() => push("accounts")} />
+          <Line icon={Tag} colour="#e8730c" label="Categories" value={categories.length} onClick={() => push("categories")} />
+          <Line icon={Receipt} colour="#7a4bd6" label="Bills" value={bills} onClick={onBills} />
+          <Line icon={FilePdf} colour="#d93a3a" label="Upload a statement" onClick={onStatement} />
+          <Line icon={Target} colour="#0e8f8f" label="Monthly budget" value={budget === null ? "Not set" : inr(budget)} onClick={onBudget} />
         </ul>
         <ul className="group settings">
-          <Line label="Notifications" onClick={() => push("notifications")} />
-          <Line label="Security" onClick={() => { void refresh(); push("security"); }} />
-          <li><button className="row" onClick={async () => { if ((await act(lockNow)).ok) router.refresh(); }}>Lock now</button></li>
+          <Line icon={Bell} colour="#e5384f" label="Notifications" onClick={() => push("notifications")} />
+          <Line icon={ShieldCheck} colour="#2f6fe0" label="Security" onClick={() => { void refresh(); push("security"); }} />
+          <li><button className="row" onClick={async () => { if ((await act(lockNow)).ok) router.refresh(); }}><Badge icon={LockSimple} colour="#4b55c8" /><span className="set-label">Lock now</span></button></li>
         </ul>
         <ul className="group settings">
-          <li className="row">Theme<div className="segment" role="group" aria-label="Theme">{["auto", "light", "dark"].map((t) => <button key={t} aria-pressed={theme === t} onClick={() => { setTheme(t); applyTheme(t); }}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div></li>
-          {txs.length > 0 && <Line label="Export everything" onClick={exportCsv} />}
+          <li className="row"><Badge icon={CircleHalf} colour="#c48a00" /><span className="set-label">Theme</span><div className="segment" role="group" aria-label="Theme">{["auto", "light", "dark"].map((t) => <button key={t} aria-pressed={theme === t} onClick={() => { setTheme(t); applyTheme(t); }}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div></li>
+          {txs.length > 0 && <Line icon={DownloadSimple} colour="#16a0b5" label="Export everything" onClick={exportCsv} />}
         </ul>
         <ul className="group settings">
           <Line label="Sign out" danger onClick={() => push("leave")} />

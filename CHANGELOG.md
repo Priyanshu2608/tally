@@ -5,6 +5,9 @@
 - Taps can be felt again on iOS 26.5 and later, which stopped the old way of doing it. The keypad, categories, tabs, + and the Today buttons all tick
 - More colour in both themes: every category has its own colour everywhere it appears, cards carry a soft glow, money received is green, and the main buttons are richer
 - Slide along the tab bar to switch tabs
+- Every page sits on a soft glow of colour that changes with the tab, seen through see-through cards; sheets, Settings, lock and setup too
+- Settings rows have coloured icons
+- The passcode ring is larger and no longer cut off when Safari's toolbars take up room
 
 ## 1.2.0 (11 December 2026)
 
