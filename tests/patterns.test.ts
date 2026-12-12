@@ -22,10 +22,10 @@ test("compares with the same point last month, and projects the month end withou
   ];
   const p = patterns(txs, "2026-12", "2026-12-10", FIXED);
   const vs = p.find((x) => x.id === "pace")!;
-  assert.equal(vs.title, "₹18,000 more than November");
+  assert.equal(vs.title, "₹18,000 more than this time in November");
   assert.match(vs.text, /against ₹2,000 by this point in November/);
   // ₹5,000 over 10 days is ₹500 a day: 31 days makes ₹15,500, plus ₹15,000 rent.
-  assert.equal(p.find((x) => x.id === "projection")!.title, "About ₹30,500 by month end");
+  assert.equal(p.find((x) => x.id === "projection")!.title, "About ₹30,500 by the end of the month");
 });
 
 test("finds small spends, the most frequent place, the largest spend and what was kept", () => {
@@ -38,7 +38,7 @@ test("finds small spends, the most frequent place, the largest spend and what wa
   assert.match(p.find((x) => x.id === "small")!.text, /^6 spends under ₹200 came to ₹240\.$/);
   assert.equal(p.find((x) => x.id === "place")!.title, "chai point, 6 times");
   assert.equal(p.find((x) => x.id === "largest")!.title, "Largest spend: ₹4,500");
-  assert.equal(p.find((x) => x.id === "kept")!.title, "You kept 91% of what came in");
+  assert.equal(p.find((x) => x.id === "kept")!.title, "91% of your money in is left over");
   assert.equal(p.find((x) => x.id === "none")!.title, "3 no-spend days");
 });
 
@@ -68,7 +68,7 @@ test("a busy weekday is called out by name, and rent never counts as a habit", (
   txs.push(tx({ date: "2026-12-01", category: "Rent", amount: 2_000_000 }), tx({ date: "2026-12-02", category: "Fun", amount: 50_000 }));
   const p = patterns(txs, "2026-12", "2026-12-10", FIXED);
   assert.equal(p.find((x) => x.id === "weekday")!.title, "Wednesdays cost the most");
-  assert.match(p.find((x) => x.id === "share")!.title, /^Food is \d+% of everyday spending$/);
+  assert.equal(p.find((x) => x.id === "share")!.title, "Food is your biggest daily spend");
 });
 
 test("a category with nothing yet says so plainly", () => {

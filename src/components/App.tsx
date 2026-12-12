@@ -661,9 +661,10 @@ function Insights({ txs, now, fixed, onCategory, onEdit, onFeedback }: { onEdit:
         ))}
       </div>
       <dl className="group sums">
-        <div><dt>Received</dt><dd>{inr(t.received)}</dd></div>
-        <div><dt>{t.received >= t.spent ? "Kept" : "Short by"}</dt><dd>{inr(Math.abs(t.received - t.spent))}</dd></div>
+        <div><dt>Money in</dt><dd>{inr(t.received)}</dd></div>
+        <div><dt>{t.received >= t.spent ? "Left over" : "Spent more than came in"}</dt><dd>{inr(Math.abs(t.received - t.spent))}</dd></div>
       </dl>
+      <p className="form-hint">{t.received >= t.spent ? `Money in minus money spent in ${showDate(month, { month: "long" })}.` : `You spent more than came in during ${showDate(month, { month: "long" })}, so the rest came from money you already had.`}</p>
       <div className="month-head"><h2>What stands out</h2></div>
       <PatternList items={found} />
       <aside className="beta-card">
@@ -677,7 +678,7 @@ function Insights({ txs, now, fixed, onCategory, onEdit, onFeedback }: { onEdit:
           <PaceChart key={month} data={curve} />
         </>
       )}
-      <div className="month-head"><h2>Where it went</h2><span className="key"><i />{before}</span></div>
+      <div className="month-head"><h2>Where it went</h2><span className="key"><i />{month === current ? `Same days in ${showDate(prev, { month: "long" })}` : `All of ${showDate(prev, { month: "long" })}`}</span></div>
       {rows.length ? (
         <ul className="group bars">
           {rows.map((r) => (

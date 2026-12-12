@@ -1,5 +1,14 @@
 # Changes
 
+## 1.6.1 (12 December 2026)
+
+- Plainer wording in Insights:
+  - "Received" is now "Money in"
+  - "Kept" is now "Left over"
+  - "Short by" is now "Spent more than came in", with a line explaining that the rest came from money you already had
+- Patterns use rupees instead of percentages. For example, "₹940 more on Food than this time in November" instead of "Food is up 313%"
+- The marker on the category bars is labelled "Same days in November"
+
 ## 1.6.0 (12 December 2026)
 
 - Money details are now stored encrypted (AES-256-GCM): account names, last four digits, balances and limits, every amount and note, bills, budgets and feedback messages. A copy of the database on its own can't be read

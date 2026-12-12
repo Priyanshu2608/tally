@@ -57,8 +57,8 @@ export function patterns(txs: Tx[], month: string, now: string, fixed: string[])
     if (Math.abs(diff) >= 50000 && Math.abs(diff) / before >= 0.05) {
       const when = current ? `by this point in ${prevName}` : `in ${prevName}`;
       out.push(diff > 0
-        ? { id: "pace", icon: "up", tone: "warn", title: `${rupees(diff)} more than ${prevName}`, text: `You’ve spent ${rupees(spent)}, against ${rupees(before)} ${when}.` }
-        : { id: "pace", icon: "down", tone: "good", title: `${rupees(-diff)} less than ${prevName}`, text: `You’ve spent ${rupees(spent)}, against ${rupees(before)} ${when}.` });
+        ? { id: "pace", icon: "up", tone: "warn", title: `${rupees(diff)} more than ${current ? "this time in" : "in"} ${prevName}`, text: `You’ve spent ${rupees(spent)}, against ${rupees(before)} ${when}.` }
+        : { id: "pace", icon: "down", tone: "good", title: `${rupees(-diff)} less than ${current ? "this time in" : "in"} ${prevName}`, text: `You’ve spent ${rupees(spent)}, against ${rupees(before)} ${when}.` });
     }
   }
 
@@ -71,13 +71,13 @@ export function patterns(txs: Tx[], month: string, now: string, fixed: string[])
     const fixedSpent = spends.filter((t) => fixed.includes(t.category ?? "")).reduce((s, t) => s + t.amount, 0);
     const perDay = (spent - fixedSpent) / tracked;
     const projected = Math.round(spent + perDay * (p.days - day));
-    out.push({ id: "projection", icon: "pace", title: `About ${rupees(projected)} by month end`, text: `At your pace so far, about ${rupees(perDay)} a day, not counting fixed costs.` });
+    out.push({ id: "projection", icon: "pace", title: `About ${rupees(projected)} by the end of the month`, text: `If you keep spending about ${rupees(perDay)} a day. Rent and other fixed costs are counted once.` });
   }
 
   // Categories that changed most.
   const rows = byCategory(txs.filter((t) => t.date <= now), month, current ? day : 31).filter((r) => r.before > 0);
   const up = rows.map((r) => ({ ...r, d: r.now - r.before })).filter((r) => r.d >= 50000 && r.d / r.before >= 0.25).sort((a, b) => b.d - a.d)[0];
-  if (up) out.push({ id: "cat-up", icon: "up", tone: "warn", title: `${up.category} is up ${pct(up.d / up.before)}`, text: `${rupees(up.now)} this month, against ${rupees(up.before)} ${current ? "by this point in" : "in all of"} ${prevName}.` });
+  if (up) out.push({ id: "cat-up", icon: "up", tone: "warn", title: `${rupees(up.d)} more on ${up.category} than ${current ? "this time in" : "in"} ${prevName}`, text: `${rupees(up.now)} this month, against ${rupees(up.before)} ${current ? "by this point in" : "in all of"} ${prevName}.` });
 
   // Small spends.
   const small = spends.filter((t) => t.amount < SMALL && !fixed.includes(t.category ?? ""));
@@ -114,7 +114,7 @@ export function patterns(txs: Tx[], month: string, now: string, fixed: string[])
   // The biggest share, and the biggest single spend outside fixed costs.
   const cats = byCategory(mine, month).filter((r) => r.now > 0 && !fixed.includes(r.category));
   const everyday = cats.reduce((s, r) => s + r.now, 0);
-  if (cats.length >= 2 && everyday) out.push({ id: "share", icon: "pie", title: `${cats[0].category} is ${pct(cats[0].now / everyday)} of everyday spending`, text: `${rupees(cats[0].now)} of ${rupees(everyday)} this month, not counting fixed costs such as rent.` });
+  if (cats.length >= 2 && everyday) out.push({ id: "share", icon: "pie", title: `${cats[0].category} is your biggest daily spend`, text: `${rupees(cats[0].now)} of ${rupees(everyday)} (${pct(cats[0].now / everyday)}) this month, leaving out rent and other fixed costs.` });
   const largest = spends.filter((t) => !fixed.includes(t.category ?? "")).sort((a, b) => b.amount - a.amount)[0];
   if (largest && spends.length >= 3) out.push({ id: "largest", icon: "receipt", title: `Largest spend: ${rupees(largest.amount)}`, text: `${largest.note ? `${largest.note}, ` : ""}${largest.category ?? "Other"}, on ${showDate(largest.date, { day: "numeric", month: "long" })}.` });
 
@@ -123,15 +123,15 @@ export function patterns(txs: Tx[], month: string, now: string, fixed: string[])
   if (received > 0 && spent > 0) {
     const kept = received - spent;
     out.push(kept >= 0
-      ? { id: "kept", icon: "kept", tone: "good", title: `You kept ${pct(kept / received)} of what came in`, text: `${rupees(received)} received and ${rupees(spent)} spent.` }
-      : { id: "kept", icon: "kept", tone: "warn", title: `${rupees(-kept)} more out than in`, text: `${rupees(received)} received and ${rupees(spent)} spent this month.` });
+      ? { id: "kept", icon: "kept", tone: "good", title: `${pct(kept / received)} of your money in is left over`, text: `${rupees(received)} came in and you spent ${rupees(spent)}.` }
+      : { id: "kept", icon: "kept", tone: "warn", title: `You spent ${rupees(-kept)} more than came in`, text: `${rupees(received)} came in and you spent ${rupees(spent)} this month.` });
   }
 
   // Categories that fell, and days with nothing spent.
   const down = rows.map((r) => ({ ...r, d: r.before - r.now })).filter((r) => r.d >= 50000 && r.d / r.before >= 0.25).sort((a, b) => b.d - a.d)[0];
   if (down) out.push(down.now === 0
     ? { id: "cat-down", icon: "down", tone: "good", title: `No ${down.category} ${current ? "so far" : ""} this month`.replace("  ", " "), text: `Against ${rupees(down.before)} ${current ? "by this point in" : "in all of"} ${prevName}.` }
-    : { id: "cat-down", icon: "down", tone: "good", title: `${down.category} is down ${pct(down.d / down.before)}`, text: `${rupees(down.now)} this month, against ${rupees(down.before)} ${current ? "by this point in" : "in all of"} ${prevName}.` });
+    : { id: "cat-down", icon: "down", tone: "good", title: `${rupees(down.d)} less on ${down.category} than ${current ? "this time in" : "in"} ${prevName}`, text: `${rupees(down.now)} this month, against ${rupees(down.before)} ${current ? "by this point in" : "in all of"} ${prevName}.` });
   const daily = Array<number>(p.days).fill(0);
   for (const t of spends) daily[Number(t.date.slice(8)) - 1] += t.amount;
   const counted = daily.slice(from - 1, day);

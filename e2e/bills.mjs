@@ -58,7 +58,7 @@ export default async function bills({ app, browser, step }) {
   await has("What stands out");
   await has("Through the month");
   await has("By day of the week");
-  await has("Fun is");
+  await has("is your biggest daily spend");
   step("insights explain patterns, not only totals");
   return [a];
 }
